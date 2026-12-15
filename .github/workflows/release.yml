@@ -50,6 +50,12 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+      # The offline theme editor rides inside the program. Not found (the site is down, or not up
+      # yet) is a warning, not a failure: the release builds without it.
+      - name: Fetch the theme editor
+        shell: bash
+        run: tools/fetch_theme_editor.sh
+
       - name: Build
         run: |
           cargo build --release -p sensme-helper --target i686-pc-windows-msvc
@@ -78,6 +84,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Test
         run: cargo test --workspace
+      # The offline theme editor rides inside the program. Not found (the site is down, or not up
+      # yet) is a warning, not a failure: the release builds without it.
+      - name: Fetch the theme editor
+        shell: bash
+        run: tools/fetch_theme_editor.sh
+
       - name: Build
         run: cargo build --release -p flint
       - name: Stage artifact
@@ -100,6 +112,12 @@ jobs:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
       - name: Test
         run: cargo test --workspace
+      # The offline theme editor rides inside the program. Not found (the site is down, or not up
+      # yet) is a warning, not a failure: the release builds without it.
+      - name: Fetch the theme editor
+        shell: bash
+        run: tools/fetch_theme_editor.sh
+
       - name: Build both and join them
         run: |
           cargo build --release -p flint --target aarch64-apple-darwin

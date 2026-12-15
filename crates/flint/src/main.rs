@@ -34,6 +34,7 @@
 // and so does a script or a pipe).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod themes_cmd;
 #[cfg(not(windows))]
 mod web;
 
@@ -65,10 +66,11 @@ usage:
   flint stats <volume> [--to <sd card>] [--apply]
   flint playlists <volume> [--to <PC folder>] [--library <library folder>] [--apply]
   flint player <volume> [--wifi \"Name|password\"]... [--radio \"Name|URL\"]... [--remove-radio N]... [--listenbrainz TOKEN]
+  flint themes [<volume>] | install <id> <volume> | editor
   flint backup <volume> [--cache dir]
   flint restore <volume> [<backup name>] [--apply] [--cache dir]
   flint gui [--dark | --light]
-  flint gui-preview <out.svg> [--state fresh|ready|planned|working|done|scanning|player|radio|check|filtered|sensme|likes|palettes|palette-new|palette-shop|settings|signed-in] [--dark]";
+  flint gui-preview <out.svg> [--state fresh|ready|planned|working|done|scanning|player|radio|check|filtered|sensme|likes|palettes|palette-new|palette-shop|themes|settings|signed-in] [--dark]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -100,6 +102,7 @@ fn main() -> ExitCode {
         Some("stats") => stats_cmd(&args[1..]),
         Some("playlists") => playlists_cmd(&args[1..]),
         Some("player") => player_cmd(&args[1..]),
+        Some("themes") => themes_cmd::run(&args[1..]),
         Some("backup") => backup_cmd(&args[1..], false),
         Some("restore") => backup_cmd(&args[1..], true),
         Some("gui") | Some("--gui") => opts(&args[1..]).and_then(|o| gui(o.dark)),
@@ -1012,7 +1015,7 @@ fn preview_model(state: &str) -> Result<flint_gui::Model, String> {
         }
         // The pages behind the other tabs, with the kind of data a real read produces. Titles and
         // counts are placeholders, like every number in these previews.
-        "player" | "radio" | "likes" | "palettes" | "palette-new" | "palette-shop" => {
+        "player" | "radio" | "likes" | "palettes" | "palette-new" | "palette-shop" | "themes" => {
             use flint_gui::{AlbumRow, PaletteFile, PlayRow, PlayerFacts, PlaylistRow, Tab};
             ready(&mut m);
             let album = |folder: &str, volume: usize, files: usize, gb10: u64, format: &str, by_flint: bool| AlbumRow {
@@ -1123,7 +1126,7 @@ fn preview_model(state: &str) -> Result<flint_gui::Model, String> {
                 .map(|s| s.to_string())
                 .collect();
             }
-            if state == "palettes" || state == "palette-new" || state == "palette-shop" {
+            if state == "palettes" || state == "palette-new" || state == "palette-shop" || state == "themes" {
                 let (pc, player) = preview_palettes();
                 m.palette_dir = Some(PathBuf::from("D:\\Walkman\\Palettes"));
                 m.palette_rows = flint_core::palette::compare(&pc, &player);
@@ -1158,6 +1161,23 @@ fn preview_model(state: &str) -> Result<flint_gui::Model, String> {
                 m.shop.open = true;
                 m.shop.read = true;
                 m.status = format!("{} shared palettes", m.shop.items.len());
+            }
+            if state == "themes" {
+                use flint_core::{palette::Have, theme::SharedTheme};
+                let t = |id: &str, name: &str, have| SharedTheme {
+                    id: id.into(),
+                    name: name.into(),
+                    have,
+                    ..Default::default()
+                };
+                m.themes.items = vec![
+                    t("moss-light", "Moss Light", Have::Absent),
+                    t("slate-art", "Slate with art", Have::Same),
+                    t("ledger-ink", "Ledger Ink", Have::Different),
+                ];
+                m.themes.open = true;
+                m.themes.read = true;
+                m.status = "3 shared themes".into();
             }
             if state == "palette-new" {
                 m.draft = flint_gui::Draft::from_start(2);
@@ -1229,7 +1249,7 @@ fn preview_model(state: &str) -> Result<flint_gui::Model, String> {
         other => {
             return Err(format!(
                 "unknown state {other}; one of fresh, ready, planned, working, done, scanning, \
-                 player, check, filtered, sensme, likes, palettes, palette-new, palette-shop, settings, \
+                 player, check, filtered, sensme, likes, palettes, palette-new, palette-shop, themes, settings, \
                  signed-in"
             ))
         }
@@ -1805,6 +1825,7 @@ mod window_parity {
             ("player --radio", Control(Id::AddStation)),
             ("player --remove-radio", Control(Id::RemoveStation(0))),
             ("player --listenbrainz", Control(Id::SaveListenBrainz)),
+            ("themes", Control(Id::OpenThemes)),
             ("backup", Job(Job::ReadPlayer)),
             ("backup --cache", CliOnly(CACHE)),
             ("restore", Job(Job::Restore)),

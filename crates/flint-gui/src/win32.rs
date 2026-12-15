@@ -485,6 +485,9 @@ impl State {
         if let Some(p) = self.model.shop.installing.and_then(|i| self.model.shop.items.get(i)) {
             s.shop_install = Some((p.file.clone(), p.body.clone()));
         }
+        if let Some(t) = self.model.themes.installing.and_then(|i| self.model.themes.items.get(i)) {
+            s.theme_install = Some((t.id.clone(), t.files.clone()));
+        }
         s.api_key = self.model.key_input.clone();
         s.api_secret = self.model.secret_input.clone();
         if let Some(dir) = &self.settings_cache {

@@ -31,6 +31,7 @@ pub mod pages;
 pub mod paint;
 pub mod prefs;
 pub mod svg;
+pub mod themes;
 
 #[cfg(windows)]
 pub mod win32;
@@ -193,6 +194,18 @@ pub enum Id {
     /// Palettes ▸ the shared palettes ▸ put this one (an index into `Shop::items`) in the folder,
     /// and on the player when its internal memory is chosen.
     InstallShared(usize),
+    /// Palettes ▸ show the shared themes.
+    OpenThemes,
+    /// Palettes ▸ the shared themes ▸ back to the palettes.
+    CloseThemes,
+    /// Palettes ▸ the shared themes ▸ read the list again.
+    FetchThemes,
+    /// Palettes ▸ the shared themes ▸ put this one (an index into `Themes::items`) on the player.
+    InstallTheme(usize),
+    /// Palettes ▸ the shared themes ▸ open the theme editor in the browser.
+    ThemeEditor,
+    /// Palettes ▸ the shared themes ▸ open the themes site in the browser.
+    BrowseThemes,
     /// On the player ▸ Wi-Fi and radio ▸ leave the network typed in for the player to take in.
     AddWifi,
     /// …add the station typed in.
@@ -571,6 +584,10 @@ pub enum Job {
     FetchShop,
     /// Put one shared palette in the folder, and on the player, then check the folder.
     InstallShared,
+    /// Read the shared themes' list, and say which are on the player. Writes nothing.
+    FetchThemes,
+    /// Put one shared theme on the player's `cinder_themes`.
+    InstallTheme,
     /// Ask LRCLIB for synced lyrics and write a `.lrc` beside each track it has them for.
     Lyrics,
     /// Put a backup of the player's own files back, after taking one of them as they are.
@@ -609,7 +626,7 @@ pub enum Hold {
 
 impl Job {
     /// Every job, in the order `code` numbers them.
-    pub const ALL: [Job; 23] = [
+    pub const ALL: [Job; 25] = [
         Job::Plan,
         Job::Apply,
         Job::Scan,
@@ -628,6 +645,8 @@ impl Job {
         Job::FetchPalettes,
         Job::FetchShop,
         Job::InstallShared,
+        Job::FetchThemes,
+        Job::InstallTheme,
         Job::PullPlaylists,
         Job::Lyrics,
         Job::Restore,
@@ -649,7 +668,13 @@ impl Job {
             Job::Plan | Job::Apply => &[Hold::Cache, Hold::Player],
             Job::Scan | Job::Import => &[Hold::Cache],
             Job::Check => &[Hold::Checks],
-            Job::ReadPlayer | Job::PullPlaylists | Job::Restore | Job::SeedStats | Job::PlayerNet => &[Hold::Player],
+            Job::ReadPlayer
+            | Job::PullPlaylists
+            | Job::Restore
+            | Job::SeedStats
+            | Job::PlayerNet
+            | Job::FetchThemes
+            | Job::InstallTheme => &[Hold::Player],
             // The shop's list reads the folder and the player to say what each one is there as.
             Job::CheckPalettes
             | Job::SendPalettes
@@ -685,6 +710,8 @@ impl Job {
                 | Job::FetchPalettes
                 | Job::FetchShop
                 | Job::InstallShared
+                | Job::FetchThemes
+                | Job::InstallTheme
                 | Job::Scrobble
                 | Job::CompareLikes
                 | Job::SyncLikes
@@ -704,7 +731,9 @@ impl Job {
             | Job::SavePalette
             | Job::FetchPalettes
             | Job::FetchShop
-            | Job::InstallShared => &[Tab::Palettes],
+            | Job::InstallShared
+            | Job::FetchThemes
+            | Job::InstallTheme => &[Tab::Palettes],
             Job::LastfmKey | Job::LastfmSignIn | Job::LastfmSignOut => &[Tab::Settings],
             Job::Scrobble | Job::CompareLikes | Job::SyncLikes | Job::SeedStats => &[Tab::Likes],
         }
@@ -730,6 +759,8 @@ impl Job {
             Job::FetchPalettes => "downloading shared palettes",
             Job::FetchShop => "reading the shared palettes",
             Job::InstallShared => "installing a palette",
+            Job::FetchThemes => "reading the shared themes",
+            Job::InstallTheme => "installing a theme",
             Job::LastfmKey => "saving the Last.fm key",
             Job::LastfmSignIn => "signing in to Last.fm",
             Job::LastfmSignOut => "signing out of Last.fm",
@@ -1038,6 +1069,8 @@ pub struct Model {
     pub draft: Draft,
     /// Palettes ▸ the shared palettes.
     pub shop: Shop,
+    /// Palettes ▸ the shared themes.
+    pub themes: themes::Themes,
     /// Each page's lists, by `Tab::index` then `Area`. A table's is the first row shown; a log's
     /// is how many lines up from the newest, so 0 follows the log as it grows.
     pub scroll: [[usize; 2]; 7],
@@ -2090,6 +2123,8 @@ pub fn job_of(id: Id) -> Option<Job> {
         Id::FetchPalettes => Job::FetchPalettes,
         Id::FetchShop => Job::FetchShop,
         Id::InstallShared(_) => Job::InstallShared,
+        Id::FetchThemes => Job::FetchThemes,
+        Id::InstallTheme(_) => Job::InstallTheme,
         Id::AddWifi | Id::AddStation | Id::RemoveStation(_) | Id::SaveListenBrainz => Job::PlayerNet,
         _ => return None,
     })
@@ -2124,6 +2159,8 @@ fn ready(m: &Model, job: Job) -> bool {
         Job::FetchPalettes => m.palette_dir.is_some(),
         Job::FetchShop => true,
         Job::InstallShared => m.palette_dir.is_some(),
+        Job::FetchThemes => true,
+        Job::InstallTheme => m.volumes[0].is_some(),
         Job::PlayerNet => m.volumes[0].is_some(),
     }
 }
@@ -2170,6 +2207,11 @@ pub fn live(m: &Model, id: Id) -> bool {
         | Id::ToggleOwnAccent
         | Id::ClosePalette => m.draft.open,
         Id::SharePalette => m.draft.open && m.draft.problems().is_empty(),
+        Id::OpenThemes => !m.themes.open,
+        Id::CloseThemes | Id::BrowseThemes | Id::ThemeEditor => m.themes.open,
+        Id::InstallTheme(i) => {
+            m.themes.open && themes::installable(m, i) && ready(m, Job::InstallTheme) && m.can_start(Job::InstallTheme)
+        }
         Id::OpenShop => !m.shop.open,
         Id::CloseShop | Id::Field(Field::ShopSearch) => m.shop.open,
         Id::InstallShared(i) => {
@@ -2316,7 +2358,24 @@ pub fn click(m: &mut Model, id: Id) -> Option<Job> {
             m.secret_input.clear();
         }
         // The shop reads its list the first time it opens; Refresh reads it again.
+        Id::OpenThemes => {
+            m.themes.open = true;
+            (m.shop.open, m.draft.open) = (false, false);
+            m.scroll[Tab::Palettes.index()][Area::Table as usize] = 0;
+            if !m.themes.read && live(m, Id::FetchThemes) {
+                return Some(Job::FetchThemes);
+            }
+        }
+        Id::CloseThemes => {
+            m.themes.open = false;
+            m.scroll[Tab::Palettes.index()][Area::Table as usize] = 0;
+        }
+        Id::InstallTheme(i) => {
+            m.themes.installing = Some(i);
+            return Some(Job::InstallTheme);
+        }
         Id::OpenShop => {
+            m.themes.open = false;
             m.shop.open = true;
             m.draft.open = false;
             m.scroll[Tab::Palettes.index()][Area::Table as usize] = 0;
@@ -2337,6 +2396,7 @@ pub fn click(m: &mut Model, id: Id) -> Option<Job> {
         // from Cinder.
         Id::NewPalette => {
             m.shop.open = false;
+            m.themes.open = false;
             if m.draft.hex[0].is_empty() {
                 m.draft = Draft::from_start(0);
             }
@@ -2463,6 +2523,8 @@ pub fn url_for(m: &Model, id: Id) -> Option<String> {
         Id::GetMusicCenter => Some(flint_core::engine::MUSIC_CENTER_URL.into()),
         Id::GetFfmpeg => Some(flint_core::engine::FFMPEG_URL.into()),
         Id::BrowsePalettes => Some(format!("{}/tree/main/palettes", flint_core::palette::SHARED_REPO)),
+        Id::BrowseThemes if live(m, id) => Some(flint_core::theme::SITE.into()),
+        Id::ThemeEditor if live(m, id) => Some(themes::editor_target()),
         Id::SharePalette if live(m, id) => Some(flint_core::palette::share_url(m.draft.name.trim(), &m.draft.body())),
         _ => None,
     }
@@ -2593,6 +2655,16 @@ pub fn update(m: &mut Model, job: Job, u: job::Update) {
             m.shop.read = true;
             m.scroll[Tab::Palettes.index()][Area::Table as usize] = 0;
         }
+        Update::Themes(items) => {
+            m.themes.items = items;
+            m.themes.read = true;
+            m.scroll[Tab::Palettes.index()][Area::Table as usize] = 0;
+        }
+        Update::ThemeHave(id, have) => {
+            if let Some(t) = m.themes.items.iter_mut().find(|t| t.id == id) {
+                t.have = have;
+            }
+        }
         Update::Installed { file, on_player } => {
             use flint_core::palette::Have;
             if let Some(p) = m.shop.items.iter_mut().find(|p| p.file == file) {
@@ -2637,6 +2709,9 @@ pub fn finished(m: &mut Model, job: Job, result: Result<String, String>) -> Opti
     m.running.retain(|r| r.job != job);
     if job == Job::InstallShared {
         m.shop.installing = None;
+    }
+    if job == Job::InstallTheme {
+        m.themes.installing = None;
     }
     let (line, err) = match result {
         Ok(word) => (word, None),

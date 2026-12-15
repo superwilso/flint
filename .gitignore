@@ -1,1 +1,3 @@
 /target
+# fetched by tools/fetch_theme_editor.sh at release time
+/crates/flint-gui/assets/cinder-theme-editor.html

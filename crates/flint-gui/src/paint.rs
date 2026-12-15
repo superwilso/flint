@@ -883,6 +883,15 @@ mod tests {
             items: vec![flint_core::palette::SharedPalette::new(&format!("{id}.palette"), body)],
             ..Default::default()
         };
+        // The themes page's Refresh and Install, with one theme to install on a chosen player.
+        let mut theming = m.clone();
+        theming.volumes[0] = Some("/player".into());
+        theming.themes = crate::themes::Themes {
+            open: true,
+            read: true,
+            items: vec![flint_core::theme::SharedTheme { id: "moss".into(), ..Default::default() }],
+            ..Default::default()
+        };
         // Take playlists back, which is only drawn once a read has found a playlist the player
         // changed, and only live with a playlists folder to put it in.
         let mut edited = m.clone();
@@ -899,7 +908,7 @@ mod tests {
         radio.player_net_view = true;
         radio.wifi_name = "Home".into();
         let mut ids = ids;
-        for model in [&signed_in, &no_session, &typing, &editing, &shopping, &edited, &radio] {
+        for model in [&signed_in, &no_session, &typing, &editing, &shopping, &theming, &edited, &radio] {
             for t in crate::Tab::ALL {
                 let mut on = model.clone();
                 on.tab = t;
@@ -909,7 +918,7 @@ mod tests {
         for job in Job::ALL {
             let id = ids.iter().copied().find(|id| crate::job_of(*id) == Some(job));
             let id = id.unwrap_or_else(|| panic!("{job:?} has no button"));
-            let mut m2 = [&m, &signed_in, &no_session, &typing, &editing, &shopping, &edited, &radio]
+            let mut m2 = [&m, &signed_in, &no_session, &typing, &editing, &shopping, &theming, &edited, &radio]
                 .into_iter()
                 .find(|model| crate::live(model, id))
                 .unwrap_or_else(|| panic!("{job:?}'s button is never live"))

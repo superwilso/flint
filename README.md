@@ -57,7 +57,7 @@ the player reads. Full comparison: [`docs/MUSIC_CENTER.md`](docs/MUSIC_CENTER.md
 | **Check** | Finds FLACs that aren't really lossless, and tags that would look wrong on the player. Click a verdict (or OK, for the clean files) or type to filter. |
 | **SensMe** | Analyses the library, or imports Music Center's results (**Music Center folder…** when Flint can't find it). **Fetch lyrics** gets synced lyrics from LRCLIB. |
 | **Likes & plays** | Sends scrobbles to Last.fm and syncs liked songs (optionally as a Liked Songs playlist too). **Fill in play counts** gives tracks the player never counted their plays from the scrobble log. |
-| **Palettes** | Makes Cinder colour palettes, checks them with Cinder's own rules and sends the ones that pass. **Shared palettes** lists everything in [cinder-themes](https://github.com/superwilso/cinder-themes): search it, see each one by day and night, and install one onto the player in one click. |
+| **Palettes** | Makes Cinder colour palettes, checks them with Cinder's own rules and sends the ones that pass. **Shared palettes** lists everything in [cinder-themes](https://github.com/superwilso/cinder-themes): search it, see each one by day and night, and install one onto the player in one click. **Themes** does the same for shared Cinder themes (a folder with a `theme.conf` and, now and then, a picture or a font), never replacing a theme you already have, and opens the theme editor, which a release carries so it works offline (`flint themes`, `flint themes install <id> <volume>`, `flint themes editor`). |
 | **Settings** | Theme, folders, the analysis cache, Last.fm key and sign-in. |
 
 ![The Palettes page](docs/window-palettes.svg)
@@ -84,7 +84,7 @@ by Flint itself:
 ```
 flint gui-preview window.svg --state planned     # fresh, ready, working, done, scanning
 flint gui-preview window-dark.svg --state planned --dark
-flint gui-preview check.svg --state check        # filtered, player, sensme, likes, palettes, palette-new, palette-shop, settings, signed-in
+flint gui-preview check.svg --state check        # filtered, player, sensme, likes, palettes, palette-new, palette-shop, themes, settings, signed-in
 ```
 
 ## Copying a library

@@ -71,6 +71,16 @@ pub fn post_form(url: &str, fields: &[(String, String)]) -> Result<Response, Err
     send(url, Some(&body))
 }
 
+/// A GET whose body is bytes, not text (a theme's picture or font): `(status, body)`.
+pub fn get_bytes(url: &str) -> Result<(u16, Vec<u8>), Error> {
+    send_bytes(url, None)
+}
+
+fn send(url: &str, body: Option<&str>) -> Result<Response, Error> {
+    let (status, raw) = send_bytes(url, body)?;
+    Ok(Response { status, body: String::from_utf8_lossy(&raw).into_owned() })
+}
+
 pub fn get_form(url: &str, fields: &[(String, String)]) -> Result<Response, Error> {
     let query = encode_form(fields);
     let full = if query.is_empty() { url.to_string() } else { format!("{url}?{query}") };
@@ -88,12 +98,12 @@ fn split_url(url: &str) -> Result<(String, String), Error> {
 }
 
 #[cfg(windows)]
-fn send(url: &str, body: Option<&str>) -> Result<Response, Error> {
+fn send_bytes(url: &str, body: Option<&str>) -> Result<(u16, Vec<u8>), Error> {
     windows_impl::send(url, body)
 }
 
 #[cfg(not(windows))]
-fn send(url: &str, body: Option<&str>) -> Result<Response, Error> {
+fn send_bytes(url: &str, body: Option<&str>) -> Result<(u16, Vec<u8>), Error> {
     curl_impl::send(url, body)
 }
 
@@ -101,7 +111,7 @@ fn send(url: &str, body: Option<&str>) -> Result<Response, Error> {
 
 #[cfg(windows)]
 mod windows_impl {
-    use super::{split_url, Error, Response};
+    use super::{split_url, Error};
     use std::ffi::c_void;
 
     type Handle = *mut c_void;
@@ -197,7 +207,7 @@ mod windows_impl {
         Ok(*held as Handle)
     }
 
-    pub fn send(url: &str, body: Option<&str>) -> Result<Response, Error> {
+    pub fn send(url: &str, body: Option<&str>) -> Result<(u16, Vec<u8>), Error> {
         let (host, path) = split_url(url)?;
         let host_w = wide(&host);
         let path_w = wide(&path);
@@ -277,7 +287,7 @@ mod windows_impl {
                 }
             }
 
-            Ok(Response { status: status as u16, body: String::from_utf8_lossy(&raw).into_owned() })
+            Ok((status as u16, raw))
         }
     }
 }
@@ -286,11 +296,11 @@ mod windows_impl {
 
 #[cfg(not(windows))]
 mod curl_impl {
-    use super::{split_url, Error, Response};
+    use super::{split_url, Error};
     use std::io::Write;
     use std::process::{Command, Stdio};
 
-    pub fn send(url: &str, body: Option<&str>) -> Result<Response, Error> {
+    pub fn send(url: &str, body: Option<&str>) -> Result<(u16, Vec<u8>), Error> {
         // Same refusal as the Windows path: https or nothing, checked before curl is spawned.
         split_url(url)?;
         let mut command = Command::new("curl");
@@ -327,10 +337,11 @@ mod curl_impl {
         if !out.status.success() {
             return Err(Error(format!("curl failed: {}", String::from_utf8_lossy(&out.stderr).trim())));
         }
-        let text = String::from_utf8_lossy(&out.stdout).into_owned();
-        let cut = text.rfind('\n').unwrap_or(text.len());
-        let status = text[cut..].trim().parse::<u16>().unwrap_or(0);
-        Ok(Response { status, body: text[..cut].to_string() })
+        let mut raw = out.stdout;
+        let cut = raw.iter().rposition(|b| *b == b'\n').unwrap_or(raw.len());
+        let status = String::from_utf8_lossy(&raw[cut..]).trim().parse::<u16>().unwrap_or(0);
+        raw.truncate(cut);
+        Ok((status, raw))
     }
 }
 

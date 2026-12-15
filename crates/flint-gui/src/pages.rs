@@ -14,19 +14,19 @@ use crate::{
     PAD,
 };
 
-fn w(id: Id, rect: Rect, kind: Kind, text: impl Into<String>) -> Widget {
+pub(crate) fn w(id: Id, rect: Rect, kind: Kind, text: impl Into<String>) -> Widget {
     Widget { id, rect, kind, text: text.into() }
 }
 
-fn heading(out: &mut Vec<Widget>, x: i32, y: i32, text: &str) {
+pub(crate) fn heading(out: &mut Vec<Widget>, x: i32, y: i32, text: &str) {
     out.push(w(Id::None, Rect::new(x, y, 400, 18), Kind::Heading, text));
 }
 
-fn hint(out: &mut Vec<Widget>, x: i32, y: i32, width: i32, text: &str) {
+pub(crate) fn hint(out: &mut Vec<Widget>, x: i32, y: i32, width: i32, text: &str) {
     out.push(w(Id::None, Rect::new(x, y, width, 18), Kind::Hint, text));
 }
 
-fn cell(tone: Tone, strong: bool, mono: bool) -> Kind {
+pub(crate) fn cell(tone: Tone, strong: bool, mono: bool) -> Kind {
     Kind::Cell { tone, strong, mono }
 }
 
@@ -143,7 +143,7 @@ fn table(
 }
 
 /// A scrollbar's width, inside the right edge of its list.
-const BAR_W: i32 = 8;
+pub(crate) const BAR_W: i32 = 8;
 
 /// The bar for a list at `(x, y, width, height)`, in its right edge.
 pub(crate) fn scrollbar(
@@ -997,6 +997,7 @@ fn palettes(m: &Model, inner: i32, mut y: i32, bottom: i32, out: &mut Vec<Widget
     for (id, label, bw) in [
         (Id::NewPalette, if m.draft.hex[0].is_empty() { "New palette" } else { "Your palette" }, 112),
         (Id::OpenShop, "Shared palettes", 142),
+        (Id::OpenThemes, "Themes", 92),
     ] {
         rx -= bw;
         out.push(w(id, Rect::new(rx, y, bw, 30), Kind::Tool { enabled: live(m, id) }, label));
@@ -1023,6 +1024,10 @@ fn palettes(m: &Model, inner: i32, mut y: i32, bottom: i32, out: &mut Vec<Widget
     }
     if m.shop.open {
         shop(m, inner, y, bottom, out);
+        return;
+    }
+    if m.themes.open {
+        crate::themes::view(m, inner, y, bottom, out);
         return;
     }
     if m.palette_rows.is_empty() {

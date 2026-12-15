@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Palettes
+
+- **Shared themes.** Palettes ▸ Themes (and `flint themes`) lists the themes in
+  [cinder-themes](https://github.com/superwilso/cinder-themes) and installs one onto the player's
+  `cinder_themes/`. Nothing is written until the name, the file names and the sizes check out, the
+  files are downloaded into a temporary folder and renamed into place (a failed download leaves
+  nothing), and a theme folder you already have is never replaced: the same one counts as
+  installed, a different one is left alone and said so. *Tested against a stand-in download, not
+  yet the live list (it holds no themes yet).*
+- **The offline theme editor.** "Open the theme editor" (and `flint themes editor`) opens the
+  editor in your browser. A release carries the one-file editor from the themes site, so it works
+  with no internet; a build without it opens the editor's web page.
+
 ## 0.2.4 — 2026-10-28
 
 ### Sync

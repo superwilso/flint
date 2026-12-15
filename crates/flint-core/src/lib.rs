@@ -28,5 +28,6 @@ pub mod space;
 pub mod stats;
 pub mod sync;
 pub mod tags;
+pub mod theme;
 pub mod views;
 pub mod xml;

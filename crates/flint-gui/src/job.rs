@@ -62,6 +62,8 @@ pub struct Settings {
     pub palette_saved: Option<String>,
     /// Palettes ▸ the shared palettes ▸ `(file name, contents)` for Install.
     pub shop_install: Option<(String, String)>,
+    /// Palettes ▸ the shared themes ▸ `(id, files)` for Install.
+    pub theme_install: Option<(String, Vec<String>)>,
     /// Settings ▸ Last.fm ▸ what was typed, for Save.
     pub api_key: String,
     pub api_secret: String,
@@ -96,6 +98,7 @@ impl Settings {
             palette_draft: None,
             palette_saved: None,
             shop_install: None,
+            theme_install: None,
             api_key: String::new(),
             api_secret: String::new(),
             likes_playlist: false,
@@ -147,6 +150,10 @@ pub enum Update {
     Shop(Vec<flint_core::palette::SharedPalette>),
     /// A shared palette is in the folder now, and on the player too when `on_player`.
     Installed { file: String, on_player: bool },
+    /// The shared themes, as the themes page lists them.
+    Themes(Vec<flint_core::theme::SharedTheme>),
+    /// A shared theme is on the player now (`Same`), or someone's own of that id is (`Different`).
+    ThemeHave(String, flint_core::palette::Have),
     /// The Last.fm account changed: a key saved, a sign-in, a sign-out.
     Lastfm(crate::Lastfm),
     /// Open this page in the browser. Only the platform can.
@@ -182,6 +189,8 @@ pub fn run(job: Job, s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(Upd
         Job::FetchPalettes => fetch_palettes_job(s, cancel, emit),
         Job::FetchShop => shop_job(s, cancel, emit),
         Job::InstallShared => install_shared_job(s, emit),
+        Job::FetchThemes => crate::themes::fetch_job(s, cancel, emit),
+        Job::InstallTheme => crate::themes::install_job(s, emit),
         Job::LastfmKey => lastfm_key_job(s, emit),
         Job::LastfmSignIn => lastfm_sign_in_job(s, cancel, emit),
         Job::LastfmSignOut => lastfm_sign_out_job(s, emit),

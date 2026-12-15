@@ -59,8 +59,8 @@ pub struct Tokens {
 
 /// Cinder's own palette (`theme.rs` `CINDER`). Every key a file leaves out falls back to this.
 pub const CINDER: Tokens = Tokens {
-    day: Neutrals { bg: 0x0d0c0b, panel: 0x13110f, line: 0x221f1b, ink: 0xece7df, dim: 0x95908a, faint: 0x5f5a52 },
-    night: Neutrals { bg: 0x000000, panel: 0x0a0908, line: 0x161310, ink: 0x8d8170, dim: 0x5b5347, faint: 0x3b362d },
+    day: Neutrals { bg: 0x0d0c0b, panel: 0x13110f, line: 0x221f1b, ink: 0xece7df, dim: 0x95908a, faint: 0x807b74 },
+    night: Neutrals { bg: 0x000000, panel: 0x0a0908, line: 0x161310, ink: 0x8d8170, dim: 0x5b5347, faint: 0x4c463b },
     accent: None,
 };
 
@@ -798,7 +798,7 @@ mod tests {
         assert!(problems(&CINDER).is_empty(), "Cinder passes its own rules with every accent");
     }
 
-    /// Cinder's calibration numbers (`palette.rs`: day 15.9 / 6.2 / 2.9, night 2.26 / 1.54 / 1.25).
+    /// Cinder's calibration numbers (`palette.rs`: day 15.9 / 6.2 / 4.66, night 2.26 / 1.54 / 1.39).
     #[test]
     fn the_contrast_maths_matches_cinders_measurements() {
         let day = CINDER.shown(false, 0);
@@ -806,10 +806,10 @@ mod tests {
         let near = |a: f32, b: f32| (a - b).abs() < 0.05;
         assert!(near(contrast(day.ink, day.bg), 15.9), "{}", contrast(day.ink, day.bg));
         assert!(near(contrast(day.dim, day.bg), 6.2));
-        assert!(near(contrast(day.faint, day.bg), 2.9));
+        assert!(near(contrast(day.faint, day.bg), 4.66));
         assert!(near(contrast(night.ink, night.bg), 2.26), "{}", contrast(night.ink, night.bg));
         assert!(near(contrast(night.dim, night.bg), 1.54));
-        assert!(near(contrast(night.faint, night.bg), 1.25));
+        assert!(near(contrast(night.faint, night.bg), 1.39));
     }
 
     #[test]

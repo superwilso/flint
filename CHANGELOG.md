@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Offline listening pilot
+
+- **Moods and similar songs.** The experimental [flint moods command](docs/MOODS.md)
+  analyses FLAC and MP3 recordings on the computer and writes a compact index.
+  It reuses completed analysis after an interruption. The pilot needs separate
+  model and preset files. It leaves player sync and existing tags alone.
+
 ### Palettes
 
 - **Shared themes.** Palettes ▸ Themes (and `flint themes`) lists the themes in

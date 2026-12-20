@@ -34,6 +34,7 @@
 // and so does a script or a pipe).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod moods_cmd;
 mod themes_cmd;
 #[cfg(not(windows))]
 mod web;
@@ -50,6 +51,7 @@ use flint_core::{
 
 const USAGE: &str = "\
 usage:
+  flint moods (<folder> | --list paths.txt) --model audio.onnx --presets presets.npy --out file.mood [--python exe] [--jobs N] [--cache dir] [--rebuild]
   flint scan <library folder> [--jobs N] [--cache dir]
   flint check <library folder | file.flac> [--jobs N] [--cache dir] [--all] [--verbose]
   flint analyse <track> [--out result.smfmf] [--param id=value]...
@@ -86,6 +88,7 @@ fn main() -> ExitCode {
         windows_console::attach();
     }
     let result = match args.first().map(String::as_str) {
+        Some("moods") => moods_cmd::run(&args[1..]),
         Some("scan") => scan(&args[1..]),
         Some("check") => check(&args[1..]),
         Some("sync") => sync_cmd(&args[1..]),
@@ -1762,6 +1765,7 @@ mod window_parity {
     }
     use Where::*;
 
+    const PILOT: &str = "optional offline trial with separately supplied model and presets";
     const DEV: &str = "a tool for working on Flint itself";
     const CACHE: &str = "the window always uses the default data folder";
     const JOBS: &str = "the window uses every core";
@@ -1776,6 +1780,15 @@ mod window_parity {
             ("check --cache", CliOnly(CACHE)),
             ("check --all", Control(Id::Verdict(flint_gui::pages::VERDICTS.len()))),
             ("check --verbose", CliOnly("the spectrum dump is a diagnostic for one file")),
+            ("moods", CliOnly(PILOT)),
+            ("moods --list", CliOnly(PILOT)),
+            ("moods --model", CliOnly(PILOT)),
+            ("moods --presets", CliOnly(PILOT)),
+            ("moods --out", CliOnly(PILOT)),
+            ("moods --python", CliOnly(PILOT)),
+            ("moods --jobs", CliOnly(PILOT)),
+            ("moods --cache", CliOnly(PILOT)),
+            ("moods --rebuild", CliOnly(PILOT)),
             ("analyse", CliOnly(DEV)),
             ("analyse --out", CliOnly(DEV)),
             ("analyse --param", CliOnly(DEV)),

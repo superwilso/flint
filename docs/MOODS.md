@@ -48,3 +48,27 @@ seeds takes quadratic time. The versioned index format is in Cinder's v0.5 plan.
 Run `cargo test --workspace` for file identity and CLI checks. Run
 `python3 tools/test_moods.py` with NumPy for cache recovery and cancellation tests.
 No music or model is required for those tests.
+
+## Transfer experiment
+
+Run `python3 tools/test_mood_map.py` with NumPy. The read-only resolver in
+`tools/mood_map.py` accepts IDs from a validated index, verified conversion
+pairs and a fresh scan of both music volumes. Its output is a proposed join
+in memory. Normal sync and the player do not use it.
+
+- Use Flint's `cache::content_key` on both sides. After a successful conversion,
+  record the analysed source key and the resulting audio key together. Never
+  infer a conversion from a filename, a metadata tag or the sync manifest's
+  `tag` field. A direct analysis of the output takes priority.
+- Rebuild from each complete scan. Retags and moves keeping the audio key
+  still match. Deleted files and replacements with different audio drop out.
+  Ignore ambiguous conversion pairs and conflicting paths. A partial scan
+  must never replace the last complete mapping.
+- Rank each resolved row once. Keep all matching locations in order, internal
+  storage first, then SD, with relative paths sorted within each. Resolve the
+  first playable location against the current player database at selection time.
+  No database row IDs or absolute PC paths belong in the index.
+
+Before enabling sync, specify persistence for conversion pairs, bind the map
+to the index revision and mounted volumes, and test interrupted publication,
+card swaps, case differences and database rebuilds on a player.

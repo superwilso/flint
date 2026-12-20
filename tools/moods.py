@@ -51,6 +51,11 @@ def compact(v, presets):
     return scores.tobytes() + np.rint(v[:128] * 127 / peak).astype('i1').tobytes()
 
 
+def recording_id(content):
+    """The same audio identity is used by the index and the transfer pilot."""
+    return hashlib.sha256(content.encode()).digest()[:16]
+
+
 def index(rows):
     body = b''.join(key + rows[key] for key in sorted(rows))
     return struct.pack('<16sII', VERSION, len(rows), zlib.adler32(body)) + body
@@ -175,7 +180,7 @@ def main():
         if line == 'END\n':
             break
         content, path = line.rstrip('\n').split('\t', 1)
-        key = hashlib.sha256(content.encode()).digest()[:16]
+        key = recording_id(content)
         if key in files or key == bytes(16):
             raise ValueError("duplicate or empty recording identifier")
         files[key] = Path(path)

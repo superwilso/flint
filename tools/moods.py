@@ -107,6 +107,11 @@ def cached(blob, key):
     return v if abs(np.linalg.norm(v) - 1) < 1e-5 else None
 
 
+def cancelled():
+    stop = os.getenv('FLINT_MOOD_STOP')
+    return bool(stop and Path(stop).exists())
+
+
 def analyse(args, files, presets, model):
     start = time.monotonic()
     directory = args.cache / VERSION[8:].decode()
@@ -124,6 +129,8 @@ def analyse(args, files, presets, model):
         encode = encoder(model)
 
         def job(item):
+            if cancelled():
+                raise RuntimeError("Cancelled")
             key, path, blob, before = item
             vec = encode(path)
             after = path.stat()
@@ -141,6 +148,8 @@ def analyse(args, files, presets, model):
         try:
             jobs = {pool.submit(job, item): item for item in todo}
             for future in concurrent.futures.as_completed(jobs):
+                if cancelled():
+                    raise RuntimeError("Cancelled")
                 key, path, _, _ = jobs[future]
                 try:
                     rows[key] = future.result()
@@ -154,6 +163,8 @@ def analyse(args, files, presets, model):
         if failures:
             raise ValueError(f"{failures} failed, previous index preserved")
     data = index(rows)
+    if cancelled():
+        raise RuntimeError("Cancelled")
     atomic(args.out, data)
     seconds = time.monotonic() - start
     print(f"{len(rows)} tracks, {hits} cached, 0 failed, {len(data)} bytes, {seconds:.2f}s")

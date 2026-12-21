@@ -1,8 +1,24 @@
 # Offline mood analysis pilot
 
-The experimental `flint moods` command builds a separate file on the computer.
-Normal scans and syncs never invoke it. It does not write music tags, import a
-SensMe cache, or copy anything to the player. The player app cannot open it yet.
+Flint analyses FLAC and MP3 recordings on the computer. Cinder v0.5 reads a small
+index and a file map over USB. Music, legacy SensMe tags and chorus data stay intact.
+The model never runs on the player. Normal sync does not start analysis or publish Moods.
+
+## Try the desktop controls
+
+Use Moods on Windows or Offline moods under Check in the browser. Choose the library
+in Sync. Install the optional assets below as `mn20.onnx` and `presets.npy` in the
+`moods` folder under Flint's cache. On Windows this is `%LOCALAPPDATA%\Flint\moods`.
+Flint looks for a Python environment in its `runtime` subfolder, then uses system Python.
+
+1. Analyse new music reuses complete vectors. Rebuild analyses the selection again.
+2. Explore moods opens a private HTML report with six lists, search, local playback
+   and Similar songs. Keep the report private because it contains absolute file paths.
+3. Connect USB storage. Choose internal storage first and the optional card second.
+   Check player reports how many recordings match. Send to player rescans and publishes.
+4. Eject safely. Use Places ▸ Moods on Cinder or Similar songs in Song info.
+5. Remove from player deletes the managed index files. The card marker remains.
+   Clear PC cache removes reusable vectors only. Index, report and music stay in place.
 
 ## Run a trial
 
@@ -33,9 +49,37 @@ Ctrl+C cancels the job. Repeat the command to reuse complete records.
 private.
 
 A move or a retag that preserves Flint's audio key reuses the vector. Duplicate keys
-yield one row. Transcoding generally changes that key. Analyse the converted file
-separately until sync has an explicit source-to-destination mapping. An output
-contains only the current selection, so removing a song leaves no stale row.
+yield one row. On a successful conversion Flint can record a verified source and output key pair
+in `moods/conversions.tsv`. A direct match wins. Ambiguous pairs do not match.
+For earlier conversions without a pair, analyse the resulting audio separately.
+
+## Preview and transfer
+
+```sh
+flint moods preview trial.mood Music
+flint moods preview trial.mood Music --explore
+flint moods send trial.mood --internal /media/player --sd /media/card
+flint moods send trial.mood --internal /media/player --sd /media/card --apply
+```
+
+For ten neighbours append `--seed` and a 32-digit hexadecimal recording ID to
+the text preview. The graphical preview is written to `moods/explore.html`.
+The top tenth of playable recordings belongs to each mood, rounded down, with
+at least ten if available. A song can occur in several moods.
+
+Omit `--sd` for internal storage alone. Supply drive roots containing MUSIC.
+Without `--apply`, send only checks. Flint reads the audio keys again on each
+run and matches copies on both drives. It writes a random `cinder_moods.id`
+marker on the card and two alternating slots in `cinder_moods` on internal storage.
+Each slot pairs the index with a checksummed UTF-8 map of recording keys to
+volume, size and MUSIC-relative path. Flint verifies both files before switching
+the one-byte `current` selector. The player prefers internal copies and ignores an
+unrecognised card. Run send again after replacing or moving music, including a
+same-size replacement at the same path.
+
+The desktop actions use `flint local-moods analyse|rebuild|explore <folder>`,
+`flint local-moods send <internal> [card] [--apply]`, `flint local-moods remove
+<internal> --apply` and `flint local-moods clear --apply`.
 
 ## Check the output
 
@@ -49,26 +93,6 @@ Run `cargo test --workspace` for file identity and CLI checks. Run
 `python3 tools/test_moods.py` with NumPy for cache recovery and cancellation tests.
 No music or model is required for those tests.
 
-## Transfer experiment
-
-Run `python3 tools/test_mood_map.py` with NumPy. The read-only resolver in
-`tools/mood_map.py` accepts IDs from a validated index, verified conversion
-pairs and a fresh scan of both music volumes. Its output is a proposed join
-in memory. Normal sync and the player do not use it.
-
-- Use Flint's `cache::content_key` on both sides. After a successful conversion,
-  record the analysed source key and the resulting audio key together. Never
-  infer a conversion from a filename, a metadata tag or the sync manifest's
-  `tag` field. A direct analysis of the output takes priority.
-- Rebuild from each complete scan. Retags and moves keeping the audio key
-  still match. Deleted files and replacements with different audio drop out.
-  Ignore ambiguous conversion pairs and conflicting paths. A partial scan
-  must never replace the last complete mapping.
-- Rank each resolved row once. Keep all matching locations in order, internal
-  storage first, then SD, with relative paths sorted within each. Resolve the
-  first playable location against the current player database at selection time.
-  No database row IDs or absolute PC paths belong in the index.
-
-Before enabling sync, specify persistence for conversion pairs, bind the map
-to the index revision and mounted volumes, and test interrupted publication,
-card swaps, case differences and database rebuilds on a player.
+Run `python3 tools/test_mood_transfer.py` for ranking, interrupted publication,
+cancellation and conversion matching. The earlier read-only mapping experiment
+has its own checks in `tools/test_mood_map.py`.

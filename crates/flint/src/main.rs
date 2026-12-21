@@ -34,6 +34,8 @@
 // and so does a script or a pipe).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod local_moods;
+mod mood_transfer;
 mod moods_cmd;
 mod themes_cmd;
 #[cfg(not(windows))]
@@ -51,6 +53,12 @@ use flint_core::{
 
 const USAGE: &str = "\
 usage:
+  flint local-moods (analyse|rebuild|explore) <folder>
+  flint local-moods send <internal> [card] [--apply]
+  flint local-moods remove <internal> --apply
+  flint local-moods clear --apply
+  flint moods send <index> --internal <drive> [--sd <drive>] [--apply] [--python exe]
+  flint moods preview <index> <folder> [--seed recording-id] [--explore] [--python exe]
   flint moods (<folder> | --list paths.txt) --model audio.onnx --presets presets.npy --out file.mood [--python exe] [--jobs N] [--cache dir] [--rebuild]
   flint scan <library folder> [--jobs N] [--cache dir]
   flint check <library folder | file.flac> [--jobs N] [--cache dir] [--all] [--verbose]
@@ -72,7 +80,7 @@ usage:
   flint backup <volume> [--cache dir]
   flint restore <volume> [<backup name>] [--apply] [--cache dir]
   flint gui [--dark | --light]
-  flint gui-preview <out.svg> [--state fresh|ready|planned|working|done|scanning|player|radio|check|filtered|sensme|likes|palettes|palette-new|palette-shop|themes|settings|signed-in] [--dark]";
+  flint gui-preview <out.svg> [--state fresh|ready|planned|working|done|scanning|player|radio|check|filtered|sensme|moods|likes|palettes|palette-new|palette-shop|themes|settings|signed-in] [--dark]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -88,6 +96,10 @@ fn main() -> ExitCode {
         windows_console::attach();
     }
     let result = match args.first().map(String::as_str) {
+        Some("local-moods") => local_moods::run(&args[1..]),
+        Some("moods") if matches!(args.get(1).map(String::as_str), Some("send" | "preview")) => {
+            mood_transfer::run(&args[1..])
+        }
         Some("moods") => moods_cmd::run(&args[1..]),
         Some("scan") => scan(&args[1..]),
         Some("check") => check(&args[1..]),
@@ -1223,6 +1235,10 @@ fn preview_model(state: &str) -> Result<flint_gui::Model, String> {
         }
         // A scan in the background, from the page it was started on, and from Sync: the answer to
         // "why can't I press anything while it scans" is that almost everything still presses.
+        "moods" => {
+            m.tab = flint_gui::Tab::Moods;
+            m.mood_log = vec!["384 recordings matched".into(), "Six moods, 38 songs each".into()];
+        }
         "sensme" | "scanning" => {
             ready(&mut m);
             m.sensme_log = [
@@ -1780,7 +1796,14 @@ mod window_parity {
             ("check --cache", CliOnly(CACHE)),
             ("check --all", Control(Id::Verdict(flint_gui::pages::VERDICTS.len()))),
             ("check --verbose", CliOnly("the spectrum dump is a diagnostic for one file")),
+            ("local-moods", Job(Job::Mood(flint_gui::moods::Task::Analyse))),
+            ("local-moods --apply", Job(Job::Mood(flint_gui::moods::Task::Send))),
+            ("moods --explore", Job(Job::Mood(flint_gui::moods::Task::Explore))),
             ("moods", CliOnly(PILOT)),
+            ("moods --internal", CliOnly(PILOT)),
+            ("moods --sd", CliOnly(PILOT)),
+            ("moods --apply", CliOnly(PILOT)),
+            ("moods --seed", CliOnly(PILOT)),
             ("moods --list", CliOnly(PILOT)),
             ("moods --model", CliOnly(PILOT)),
             ("moods --presets", CliOnly(PILOT)),

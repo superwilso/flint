@@ -172,6 +172,7 @@ pub enum Update {
 /// responsible for getting it to the UI thread safely.
 pub fn run(job: Job, s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(Update)) -> Result<String, String> {
     match job {
+        Job::Mood(t) => crate::moods::run(t, s, cancel, emit),
         Job::Plan => sync_job(s, false, cancel, emit),
         Job::Apply => sync_job(s, true, cancel, emit),
         Job::Scan => scan_job(s, cancel, emit),

@@ -924,7 +924,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("{job:?}'s button is never live"))
                 .clone();
             // Put back asks first: the second click starts it.
-            if job == Job::Restore {
+            if job == Job::Restore || matches!(job,Job::Mood(t) if t.confirm()) {
                 assert_eq!(crate::click(&mut m2, id), None);
             }
             assert_eq!(crate::click(&mut m2, id), Some(job));

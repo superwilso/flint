@@ -220,6 +220,19 @@ input[type=number] { width: 8em; }
         <div class="row" data-cmd="scan"><button class="btn go" data-do="once">Scan</button></div>
       </section>
       <section class="panel">
+        <h2>Offline moods</h2>
+        <p>Use the optional local model to analyse your library. Explore opens six moods and similar songs. Send updates only the analysis on the player.</p>
+        <div class="row" data-cmd="local-moods">
+          <button class="btn" data-do="analyse">Analyse new music</button>
+          <button class="btn" data-do="rebuild">Rebuild</button>
+          <button class="btn" data-do="explore">Explore moods</button>
+          <button class="btn" data-do="send">Check player</button>
+          <button class="btn" data-do="apply">Send to player</button>
+          <button class="btn" data-do="remove">Remove from player</button>
+          <button class="btn" data-do="clear">Clear PC cache</button>
+        </div>
+      </section>
+      <section class="panel">
         <h2>Is it really lossless?</h2>
         <p>Looks for FLAC files made from MP3s or other lossy files, and fake high resolution.</p>
         <label class="check"><input type="checkbox" id="check-all" data-keep> List every file, not only the doubtful ones</label>
@@ -364,6 +377,14 @@ const BUILD = {
     for (const id of ['wifi-name', 'wifi-pass', 'radio-add', 'radio-remove', 'lb-token']) $(id).value = '';
     return a;
   },
+  // cmd local-moods
+  'local-moods': (action='send') => {
+    const cmd='local-moods';
+    if(action==='remove')return [cmd,action,player(),'--apply'];
+    if(action==='clear')return [cmd,action,'--apply'];
+    if(action==='apply'||action==='send')return [cmd,'send',...drives()];
+    return [cmd,action,lib()];
+  },
   // cmd scan
   scan: () => ['scan', lib()],
   // cmd check
@@ -405,6 +426,7 @@ async function run(args, input) {
 document.querySelectorAll('[data-cmd]').forEach(row => row.querySelectorAll('[data-do]').forEach(b => b.onclick = () => {
   const cmd = row.dataset.cmd, what = b.dataset.do;
   try {
+    if(cmd==='local-moods' && ['apply','remove','clear'].includes(what) && !confirm(b.textContent+'?'))return;
     const args = BUILD[cmd](what);
     if (what === 'apply') return run([...args, '--apply']);
     if (what === 'login') {

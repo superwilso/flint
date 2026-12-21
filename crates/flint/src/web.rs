@@ -27,7 +27,13 @@ static BUSY: AtomicBool = AtomicBool::new(false);
 static LOG: Mutex<String> = Mutex::new(String::new());
 /// How the last command ended: "", "ok", "failed" or "stopped".
 static LAST: Mutex<&str> = Mutex::new("");
-static CHILD: Mutex<Option<Child>> = Mutex::new(None);
+// A mood job owns a Python worker. Use its cooperative stop signal so it
+// cannot publish an index after the window has reported cancellation.
+struct Running {
+    child: Child,
+    stop: Option<PathBuf>,
+}
+static CHILD: Mutex<Option<Running>> = Mutex::new(None);
 
 fn log(s: &str) {
     let mut l = LOG.lock().unwrap();
@@ -138,7 +144,14 @@ fn handle(s: TcpStream, port: u16, token: &str) -> Result<(), String> {
         }
         ("POST", "/cancel") => {
             if let Some(c) = CHILD.lock().unwrap().as_mut() {
-                let _ = c.kill();
+                if let Some(path) = &c.stop {
+                    if let Err(e) = std::fs::write(path, []) {
+                        log(&format!("Cannot signal cancellation: {e}\n"));
+                        return reply(&mut s, "500 Internal Server Error", "text/plain", "Could not cancel");
+                    }
+                } else {
+                    let _ = c.child.kill();
+                }
                 *LAST.lock().unwrap() = "stopped";
             }
             reply(&mut s, "200 OK", "text/plain", "")
@@ -150,6 +163,7 @@ fn handle(s: TcpStream, port: u16, token: &str) -> Result<(), String> {
 /// The commands the page may run: the command line's own, less the developer tools and the
 /// window itself.
 const COMMANDS: &[&str] = &[
+    "local-moods",
     "player",
     "scan",
     "check",
@@ -194,7 +208,18 @@ fn run(args: &[String], input: &str) -> &'static str {
             return "failed";
         }
     };
-    let child = Command::new(exe)
+    let mut command = Command::new(exe);
+    let stop = (args[0] == "local-moods")
+        .then(|| flint_core::cache::default_dir().join(format!("mood-stop-{}", std::process::id())));
+    if let Some(path) = &stop {
+        if let Err(e) = std::fs::create_dir_all(path.parent().unwrap()) {
+            log(&format!("Cannot prepare Moods cache: {e}\n"));
+            return "failed";
+        }
+        let _ = std::fs::remove_file(path);
+        command.env("FLINT_MOOD_STOP", path);
+    }
+    let child = command
         .args(args)
         .stdin(if input.is_empty() { Stdio::null() } else { Stdio::piped() })
         .stdout(Stdio::piped())
@@ -222,17 +247,20 @@ fn run(args: &[String], input: &str) -> &'static str {
     };
     let out = pump(Box::new(child.stdout.take().unwrap()));
     let err = pump(Box::new(child.stderr.take().unwrap()));
-    *CHILD.lock().unwrap() = Some(child);
+    *CHILD.lock().unwrap() = Some(Running { child, stop: stop.clone() });
     let status = loop {
         std::thread::sleep(std::time::Duration::from_millis(100));
         let mut c = CHILD.lock().unwrap();
-        match c.as_mut().map(Child::try_wait) {
+        match c.as_mut().map(|running| running.child.try_wait()) {
             Some(Ok(Some(st))) => break Some(st),
             Some(Ok(None)) => continue,
             _ => break None,
         }
     };
     *CHILD.lock().unwrap() = None;
+    if let Some(path) = stop {
+        let _ = std::fs::remove_file(path);
+    }
     let _ = (out.join(), err.join());
     if *LAST.lock().unwrap() == "stopped" {
         log("Stopped.\n");

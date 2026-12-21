@@ -7,7 +7,10 @@
 - **Moods and similar songs.** The experimental [flint moods command](docs/MOODS.md)
   analyses FLAC and MP3 recordings on the computer and writes a compact index.
   It reuses completed analysis after an interruption. The pilot needs separate
-  model and preset files. It leaves player sync and existing tags alone.
+  model and preset files. Preview six moods, search, play a track and find similar
+  songs. Check matches before sending analysis to Cinder v0.5 over USB. The
+  Windows Moods tab and browser Check page also offer rebuild and removal.
+  Music and existing tags stay intact.
 
 ### Palettes
 

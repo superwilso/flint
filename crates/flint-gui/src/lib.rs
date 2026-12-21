@@ -27,6 +27,7 @@
 //! window will paint.
 
 pub mod job;
+pub mod moods;
 pub mod pages;
 pub mod paint;
 pub mod prefs;
@@ -108,6 +109,7 @@ pub enum Id {
     Apply,
     /// Analyse the library into Flint's cache.
     Scan,
+    Mood(moods::Task),
     /// Take the analysis Music Center has already done.
     Import,
     /// Ask LRCLIB for synced lyrics, written as a `.lrc` beside each track that has none.
@@ -394,6 +396,7 @@ pub enum Tab {
     Player,
     Check,
     SensMe,
+    Moods,
     Likes,
     Palettes,
     Settings,
@@ -405,8 +408,8 @@ impl Tab {
         Tab::ALL.iter().position(|t| *t == self).unwrap_or(0)
     }
 
-    pub const ALL: [Tab; 7] =
-        [Tab::Sync, Tab::Player, Tab::Check, Tab::SensMe, Tab::Likes, Tab::Palettes, Tab::Settings];
+    pub const ALL: [Tab; 8] =
+        [Tab::Sync, Tab::Player, Tab::Check, Tab::SensMe, Tab::Moods, Tab::Likes, Tab::Palettes, Tab::Settings];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -414,6 +417,7 @@ impl Tab {
             Tab::Player => "On the player",
             Tab::Check => "Check",
             Tab::SensMe => "SensMe",
+            Tab::Moods => "Moods",
             Tab::Likes => "Likes & plays",
             Tab::Palettes => "Palettes",
             Tab::Settings => "Settings",
@@ -553,6 +557,7 @@ pub enum Job {
     Plan,
     Apply,
     Scan,
+    Mood(moods::Task),
     Import,
     Check,
     /// Read the player: what is on it and who put it there, plays, likes, palettes. Writes nothing.
@@ -626,7 +631,7 @@ pub enum Hold {
 
 impl Job {
     /// Every job, in the order `code` numbers them.
-    pub const ALL: [Job; 25] = [
+    pub const ALL: [Job; 32] = [
         Job::Plan,
         Job::Apply,
         Job::Scan,
@@ -652,6 +657,13 @@ impl Job {
         Job::Restore,
         Job::SeedStats,
         Job::PlayerNet,
+        Job::Mood(moods::Task::Analyse),
+        Job::Mood(moods::Task::Rebuild),
+        Job::Mood(moods::Task::Explore),
+        Job::Mood(moods::Task::Check),
+        Job::Mood(moods::Task::Send),
+        Job::Mood(moods::Task::Remove),
+        Job::Mood(moods::Task::Clear),
     ];
 
     /// A small number for the platform layer's messages.
@@ -665,6 +677,13 @@ impl Job {
 
     pub fn holds(self) -> &'static [Hold] {
         match self {
+            Job::Mood(t) => {
+                if t.player() {
+                    &[Hold::Cache, Hold::Player]
+                } else {
+                    &[Hold::Cache]
+                }
+            }
             Job::Plan | Job::Apply => &[Hold::Cache, Hold::Player],
             Job::Scan | Job::Import => &[Hold::Cache],
             Job::Check => &[Hold::Checks],
@@ -690,11 +709,15 @@ impl Job {
 
     /// Does it read the music folder? Then the folder cannot change under it.
     pub fn reads_library(self) -> bool {
-        matches!(self, Job::Plan | Job::Apply | Job::Scan | Job::Check | Job::Lyrics)
+        matches!(self,Job::Mood(t) if t.library())
+            || matches!(self, Job::Plan | Job::Apply | Job::Scan | Job::Check | Job::Lyrics)
     }
 
     /// Does it read or write the player's drives? Then they cannot change under it.
     pub fn reads_volumes(self) -> bool {
+        if let Job::Mood(t) = self {
+            return t.player();
+        }
         matches!(
             self,
             Job::Plan
@@ -721,6 +744,7 @@ impl Job {
     /// The pages whose footer shows this job's bar and its Stop.
     pub fn pages(self) -> &'static [Tab] {
         match self {
+            Job::Mood(_) => &[Tab::Moods],
             Job::Plan | Job::Apply => &[Tab::Sync],
             Job::Scan | Job::Import | Job::Lyrics => &[Tab::SensMe],
             Job::Check => &[Tab::Check],
@@ -744,6 +768,7 @@ impl Job {
         match self {
             Job::Plan => "working out the sync",
             Job::Apply => "copying to the player",
+            Job::Mood(_) => "working on Moods",
             Job::Scan => "analysing the library",
             Job::Import => "importing Music Center's analysis",
             Job::Lyrics => "fetching lyrics",
@@ -773,6 +798,7 @@ impl Job {
     /// Which log its lines go to.
     pub fn pane(self) -> Pane {
         match self {
+            Job::Mood(_) => Pane::Moods,
             Job::Scan | Job::Import | Job::Lyrics => Pane::SensMe,
             Job::LastfmKey
             | Job::LastfmSignIn
@@ -792,6 +818,7 @@ impl Job {
 pub enum Pane {
     Sync,
     SensMe,
+    Moods,
     Lastfm,
 }
 
@@ -982,6 +1009,8 @@ pub struct Model {
     pub log: Vec<String>,
     /// The SensMe page's log: the analysis and the import.
     pub sensme_log: Vec<String>,
+    pub mood_log: Vec<String>,
+    pub mood_confirm: Option<moods::Task>,
     /// The Likes & plays page's log: everything that talked to Last.fm.
     pub lastfm_log: Vec<String>,
     /// The last thing a finished job said. A page with a job of its own running shows that job's
@@ -1073,7 +1102,7 @@ pub struct Model {
     pub themes: themes::Themes,
     /// Each page's lists, by `Tab::index` then `Area`. A table's is the first row shown; a log's
     /// is how many lines up from the newest, so 0 follows the log as it grows.
-    pub scroll: [[usize; 2]; 7],
+    pub scroll: [[usize; 2]; 8],
 }
 
 impl Model {
@@ -1261,6 +1290,7 @@ impl Model {
         match p {
             Pane::Sync => Tab::Sync,
             Pane::SensMe => Tab::SensMe,
+            Pane::Moods => Tab::Moods,
             Pane::Lastfm => Tab::Likes,
         }
     }
@@ -1279,6 +1309,7 @@ impl Model {
         match p {
             Pane::Sync => &mut self.log,
             Pane::SensMe => &mut self.sensme_log,
+            Pane::Moods => &mut self.mood_log,
             Pane::Lastfm => &mut self.lastfm_log,
         }
     }
@@ -1513,7 +1544,7 @@ fn band(m: &Model, w: i32, out: &mut Vec<Widget>) {
             id: Id::Tab(tab),
             rect,
             kind: Kind::Tab { active: m.tab == tab, count: tab_count(m, tab) },
-            text: tab.label().into(),
+            text: band_label(tab, w).into(),
         });
     }
 }
@@ -1540,15 +1571,28 @@ fn tab_count(m: &Model, tab: Tab) -> String {
     }
 }
 
+// Keep the wordmark and drive indicator clear of the eight tabs at minimum width.
+const COMPACT_BAND: i32 = 880;
+fn band_label(tab: Tab, width: i32) -> &'static str {
+    if width < COMPACT_BAND && tab == Tab::Player {
+        "Player"
+    } else {
+        tab.label()
+    }
+}
+
 /// Tab geometry: 34 px tall, sized to the label, right-aligned in the band with 4 px between. Pure
 /// arithmetic on the label length — `paint::Face::advance` — so the hit test needs no fonts.
 pub fn tab_rects(w: i32) -> Vec<(Tab, Rect)> {
     const GAP: i32 = 4;
-    // The label and 20 px of air; the tabs that can carry a count get room for three digits too,
+    // The label and 14 or 20 px of air; the tabs that can carry a count get room for three digits too,
     // always, so a count arriving never moves a tab.
     let counted = |t: Tab| matches!(t, Tab::Player | Tab::Check | Tab::Likes | Tab::Palettes);
+    let padding = if w < COMPACT_BAND { 14 } else { 20 };
     let width = |t: Tab| {
-        (t.label().chars().count() as f32 * paint::Face::Strong.advance()) as i32 + 20 + if counted(t) { 20 } else { 0 }
+        (band_label(t, w).chars().count() as f32 * paint::Face::Strong.advance()) as i32
+            + padding
+            + if counted(t) { 20 } else { 0 }
     };
     let total: i32 = Tab::ALL.iter().map(|t| width(*t)).sum::<i32>() + GAP * (Tab::ALL.len() as i32 - 1);
     let mut x = w.max(MIN_W) - PAD - total;
@@ -2103,6 +2147,7 @@ pub fn job_of(id: Id) -> Option<Job> {
     Some(match id {
         Id::Plan => Job::Plan,
         Id::Apply => Job::Apply,
+        Id::Mood(t) => Job::Mood(t),
         Id::Scan => Job::Scan,
         Id::Import => Job::Import,
         Id::Lyrics => Job::Lyrics,
@@ -2134,6 +2179,7 @@ pub fn job_of(id: Id) -> Option<Job> {
 fn ready(m: &Model, job: Job) -> bool {
     let volume = m.volumes.iter().any(Option::is_some);
     match job {
+        Job::Mood(t) => (!t.library() || m.library.is_some()) && (!t.player() || m.volumes[0].is_some()),
         Job::Plan => m.library.is_some() && volume,
         Job::Apply => m.library.is_some() && volume && m.planned,
         Job::Scan | Job::Check | Job::Lyrics => m.library.is_some(),
@@ -2256,6 +2302,13 @@ pub fn installable(m: &Model, p: &flint_core::palette::SharedPalette) -> bool {
 pub fn click(m: &mut Model, id: Id) -> Option<Job> {
     if !live(m, id) {
         return None;
+    }
+    let confirmed = m.mood_confirm.take();
+    if let Id::Mood(t) = id {
+        if t.confirm() && confirmed != Some(t) {
+            m.mood_confirm = Some(t);
+            return None;
+        }
     }
     if !matches!(id, Id::Field(_)) {
         m.focus = None;
@@ -2538,6 +2591,7 @@ pub fn started(m: &mut Model, job: Job) {
     match job {
         // A sync's log is the plan it shows; a new one replaces it. Other jobs that log to the
         // Sync pane append, because that pane may be showing a plan someone is reading.
+        Job::Mood(_) => m.mood_log.clear(),
         Job::Plan | Job::Apply => m.log.clear(),
         Job::Scan | Job::Import | Job::Lyrics => m.sensme_log.clear(),
         Job::Scrobble | Job::CompareLikes | Job::SyncLikes => m.lastfm_log.clear(),
@@ -2724,6 +2778,7 @@ pub fn finished(m: &mut Model, job: Job, result: Result<String, String>) -> Opti
 
 /// A folder the user picked, for `id`. Any of these invalidates a shown plan.
 pub fn set_path(m: &mut Model, id: Id, path: PathBuf) {
+    m.mood_confirm = None;
     match id {
         Id::PickLibrary => m.library = Some(path),
         Id::PickVolume(i) => {
@@ -3164,6 +3219,28 @@ mod tests {
 
     /// COPY is only offered for a plan the user has been shown, and any change to the inputs takes
     /// it away again. The window must never copy against settings nobody has seen the effect of.
+    #[test]
+    fn moods_leave_room_for_the_title_and_confirm_the_current_destination() {
+        for width in [MIN_W, COMPACT_BAND - 1, COMPACT_BAND, W] {
+            assert!(tab_rects(width)[0].1.x >= PAD + 80);
+        }
+        use moods::Task::*;
+        let mut m = Model::new();
+        m.tab = Tab::Moods;
+        assert!(!live(&m, Id::Mood(Explore)));
+        assert!(!live(&m, Id::Mood(Send)));
+        set_path(&mut m, Id::PickLibrary, "/music".into());
+        assert_eq!(click(&mut m, Id::Mood(Explore)), Some(Job::Mood(Explore)));
+        set_path(&mut m, Id::PickVolume(0), "/player".into());
+        assert_eq!(click(&mut m, Id::Mood(Check)), Some(Job::Mood(Check)));
+        assert_eq!(click(&mut m, Id::Mood(Send)), None);
+        set_path(&mut m, Id::PickVolume(1), "/card".into());
+        for action in [Send, Remove, Clear] {
+            assert_eq!(click(&mut m, Id::Mood(action)), None);
+            assert_eq!(click(&mut m, Id::Mood(action)), Some(Job::Mood(action)));
+        }
+    }
+
     #[test]
     fn copying_needs_a_plan_that_is_still_current() {
         let mut m = ready();

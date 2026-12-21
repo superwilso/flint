@@ -11,6 +11,9 @@ const WORKER: &str = include_str!("../../../tools/moods.py");
 fn recordings(paths: &[PathBuf]) -> Result<BTreeMap<String, PathBuf>, String> {
     let mut tracks = BTreeMap::new();
     for path in paths {
+        if std::env::var_os("FLINT_MOOD_STOP").is_some_and(|p| Path::new(&p).exists()) {
+            return Err("Cancelled".into());
+        }
         if !path.is_file() || !path.to_str().is_some_and(|s| !s.contains(['\r', '\n'])) {
             return Err(format!("expected a readable single-line UTF-8 file path: {}", path.display()));
         }

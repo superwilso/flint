@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src file:">
+<title>Flint · Moods</title>
+<style>
+:root{color-scheme:dark;--ink:#f9f5ed;--muted:#c6bcb2;--line:#48413b;--hot:#ff9963}
+*{box-sizing:border-box}body{margin:0;background:#191715;color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main,footer>div{max-width:940px;margin:auto;padding:34px 24px}main{padding-bottom:158px}
+header,section,.line,footer>div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{color:var(--hot);font-weight:700;border-bottom:1px solid var(--line);padding-bottom:15px}
+small,p{color:var(--muted)}h1{font-size:44px;letter-spacing:-.04em;margin:26px 0 4px}p{margin:0 0 24px}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+button,input{font:inherit;color:inherit;border:1px solid var(--line);background:#25221f;border-radius:10px;padding:11px 15px}
+button{cursor:pointer}button:hover,button:focus-visible{color:var(--hot);border-color:var(--hot)}
+nav button{font-weight:600;text-align:left;padding:16px 18px}button[aria-pressed=true]{background:var(--hot);color:#20170f}
+section{margin:20px 0 8px;flex-wrap:wrap}h2{margin:12px 0;font-size:22px}input{min-width:0;max-width:100%}
+.line{border-top:1px solid var(--line);padding:10px 0}.line button{font-size:14px}.line button:first-child{flex:1;min-width:0;text-align:left;border:none;background:none;padding:5px 0}
+b,small,#now{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+footer{background:#211e1b;position:fixed;left:0;right:0;bottom:0;border-top:1px solid var(--line)}
+footer>div{padding-block:14px}audio{max-width:100%;flex-shrink:0}
+@media(max-width:640px){nav{grid-template-columns:1fr 1fr}footer>div{display:block}audio{width:100%}#now{margin-bottom:6px}h1{font-size:35px}nav button{padding:12px}}
+</style>
+<main><header>FLINT <small id="coverage"></small></header>
+<h1>Moods</h1><p>Pick a mood or search your library. Choose a song to listen, or find ten similar tracks.</p>
+<nav id="tabs"></nav><section><h2 id="title"></h2><input type="search" id="find" aria-label="Search all songs" placeholder="Search all songs"></section>
+<div id="list"></div><button id="more">Show more</button></main>
+<footer><div><span id="now">Local playback · no uploads</span><audio controls preload="none"></audio></div></footer>
+<script>
+const {tracks,mixes}=DATA_HERE, $=id=>document.getElementById(id);
+let shown=[],pos=0,active='',heading='';
+const audio=document.querySelector('audio');audio.volume=.25;
+$('coverage').textContent=tracks.length.toLocaleString()+' analysed recordings';
+function select(name,ids,label){
+ active=name;heading=label;shown=ids;pos=0;
+ if(name!=='Search')$('find').value='';
+ $('list').replaceChildren();$('title').textContent=label+' · '+ids.length;
+ for(const button of $('tabs').children)button.setAttribute('aria-pressed',button.textContent===name);
+ append();
+}
+function neighbours(i){
+ const v=tracks[i][2];
+ const ranked=tracks.map(([, ,w],j)=>{
+ let dot=0,n=0;for(let k=0;k<w.length;k++){dot+=v[k]*w[k];n+=w[k]*w[k]}
+ return [dot/Math.sqrt(n),j]
+ }).filter(x=>x[1]!==i).sort((a,b)=>b[0]-a[0]||a[1]-b[1]);
+ select('Similar',ranked.slice(0,10).map(x=>x[1]),'Like '+tracks[i][0]);
+}
+function listen(i){$('now').textContent=tracks[i][0];audio.src=tracks[i][3];audio.play().catch(()=>{$('now').textContent='Could not open this local recording.'})}
+function append(){
+ for(const i of shown.slice(pos,pos+50)){
+ const [song,album]=tracks[i],row=document.createElement('div'),play=document.createElement('button'),related=document.createElement('button');
+ row.className='line';related.textContent='Similar songs';related.onclick=()=>{neighbours(i);$('title').scrollIntoView()};
+ for(const [tag,value] of [['b','▶  '+song],['small',album]]){const el=document.createElement(tag);el.textContent=value;play.append(el)}
+ play.onclick=()=>listen(i);row.append(play,related);$('list').append(row);pos++;
+ }
+ $('more').hidden=pos>=shown.length;
+}
+$('more').onclick=append;
+for(const [name,ids] of Object.entries(mixes)){
+ const b=document.createElement('button');b.textContent=name;b.onclick=()=>select(name,ids,name);$('tabs').append(b);
+}
+$('find').oninput=()=>{const q=$('find').value.trim().toLowerCase();select('Search',tracks.flatMap((r,i)=>(r[0]+' '+r[1]).toLowerCase().includes(q)?[i]:[]),'Library')};
+$('tabs').firstChild.click();
+</script></html>

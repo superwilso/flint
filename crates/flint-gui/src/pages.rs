@@ -39,6 +39,7 @@ pub fn layout(m: &Model, w_: i32, h: i32, out: &mut Vec<Widget>) {
         Tab::Sync => {}
         Tab::Player => player(m, inner, y, bottom, out),
         Tab::Check => check(m, inner, y, bottom, out),
+        Tab::Moods => moods(m, inner, y, bottom, out),
         Tab::SensMe => sensme(m, inner, y, bottom, out),
         Tab::Likes => likes(m, inner, y, bottom, out),
         Tab::Palettes => palettes(m, inner, y, bottom, out),
@@ -1496,6 +1497,60 @@ fn settings(m: &Model, inner: i32, mut y: i32, out: &mut Vec<Widget>) {
         y,
         inner,
         &format!("Flint {} · MIT licence · github.com/superwilso/flint", env!("CARGO_PKG_VERSION")),
+    );
+}
+
+fn moods(m: &Model, inner: i32, mut y: i32, bottom: i32, out: &mut Vec<Widget>) {
+    use crate::moods::Task::*;
+    heading(out, PAD, y, "Offline moods");
+    y += 26;
+    hint(
+        out,
+        PAD,
+        y,
+        inner,
+        "Analyse new music reuses previous results. Explore opens six mixes and Similar songs on this PC.",
+    );
+    y += 26;
+    let button = |task: crate::moods::Task| {
+        (
+            Id::Mood(task),
+            if m.mood_confirm == Some(task) {
+                format!("Confirm {}", task.label().to_lowercase())
+            } else {
+                task.label().into()
+            },
+        )
+    };
+    tools(out, m, PAD, y, &[button(Analyse), button(Rebuild), button(Explore), button(Clear)]);
+    y += 54;
+    heading(out, PAD, y, "Cinder");
+    y += 26;
+    hint(
+        out,
+        PAD,
+        y,
+        inner,
+        "Choose the internal drive and optional card on Sync. Sending Moods leaves music and tags unchanged.",
+    );
+    y += 26;
+    tools(out, m, PAD, y, &[button(Check), button(Send), button(Remove)]);
+    y += 46;
+    let msg = if m.mood_confirm.is_some() {
+        "Click the same button again to confirm."
+    } else if m.library.is_none() {
+        "Choose your music folder on Sync."
+    } else {
+        "Analysis uses the optional local model. Clear PC cache removes reusable vectors only."
+    };
+    hint(out, PAD, y, inner, msg);
+    y += 26;
+    log_pane(
+        out,
+        &m.mood_log,
+        "Choose an action to see progress and coverage.",
+        (PAD, y, inner, bottom - y),
+        m.scrolled(Area::Log),
     );
 }
 

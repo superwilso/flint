@@ -111,13 +111,28 @@ fn narrowed(src: &Path, ffmpeg: Option<&Path>) -> Option<PathBuf> {
 /// on a player), so a copy whose size there is not what was written is a failed copy.
 fn copy_one(src: &Path, dst: &Path, payload: Option<&[u8]>) -> io::Result<(u64, bool)> {
     let narrow = if has_flac_ext(dst) { narrowed(src, None) } else { None };
+    // Conversion changes the audio identity. Only accept a completed output whose
+    // key matches the temporary conversion. Never use a tag or basename as proof.
+    let converted = narrow.as_ref().and_then(|file| {
+        let key = crate::cache::content_key;
+        Some((key(src).ok()??, key(file).ok()??))
+    });
     let r = copy_from(narrow.as_deref().unwrap_or(src), dst, payload);
     if let Some(tmp) = narrow {
         let _ = fs::remove_file(tmp);
     }
     let (len, tagged) = r?;
     match fs::metadata(dst).map(|m| m.len()) {
-        Ok(there) if there == len => Ok((len, tagged)),
+        Ok(there) if there == len => {
+            if let Some((source, output)) = converted {
+                if crate::cache::content_key(dst).ok().flatten().as_ref() == Some(&output) {
+                    if let Err(e) = remember_conversion(&source, &output) {
+                        eprintln!("Moods conversion map skipped: {e}")
+                    }
+                }
+            }
+            Ok((len, tagged))
+        }
         Ok(there) => Err(io::Error::other(format!(
             "the copy arrived as {there} bytes, not {len}: the connection lost it, and the next sync tries again"
         ))),
@@ -357,6 +372,24 @@ fn save_manifests(volumes: &[Volume], manifests: &[Manifest]) -> io::Result<()> 
         }
     }
     Ok(())
+}
+
+fn remember_conversion(source: &str, output: &str) -> io::Result<()> {
+    let dir = crate::cache::default_dir().join("moods");
+    fs::create_dir_all(&dir)?;
+    let path = dir.join("conversions.tsv");
+    let mut data = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e),
+    };
+    let row = format!("{source}\t{output}");
+    if data.lines().any(|l| l == row) {
+        return Ok(());
+    }
+    data.push_str(&row);
+    data.push('\n');
+    write_atomic(&path, data.as_bytes())
 }
 
 #[cfg(test)]

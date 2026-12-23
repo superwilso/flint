@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/flint-core", "crates/flint", "crates/flint-gui", "crates/sensme-helper"]
+members = ["crates/flint-core", "crates/flint-moods", "crates/flint", "crates/flint-gui", "crates/sensme-helper"]
 
 [workspace.package]
 version = "0.2.4"
@@ -8,9 +8,11 @@ edition = "2021"
 license = "MIT"
 repository = "https://github.com/superwilso/flint"
 
-# Dependency-free, like cinder-installer: this is a tool people run against their music library and
-# their player, and every crate added is one more thing they have to trust. The standard library
-# covers files, processes and pipes; FLAC metadata and the SMFMF chunk format are small enough to own.
+# This is a tool people run against their music library and their player, and every crate added is
+# one more thing they have to trust. So flint-core has no dependencies, like cinder-installer: the
+# standard library covers files, processes and pipes, and FLAC metadata and the SMFMF chunk format
+# are small enough to own. Outside crates are for flint-moods' model engine only, and each one goes
+# into THIRD_PARTY_LICENCES.txt (tools/licences.py).
 [profile.release]
 opt-level = "z"
 lto = true
@@ -20,4 +22,30 @@ panic = "abort"
 
 # The lossless check runs an FFT over every track; size-optimised code makes it several times slower.
 [profile.release.package.flint-core]
+opt-level = 3
+
+# Likewise the Moods analysis and its engine: size-optimised, the model is 19 times slower.
+[profile.release.package.flint-moods]
+opt-level = 3
+[profile.release.package.rten]
+opt-level = 3
+[profile.release.package.rten-tensor]
+opt-level = 3
+[profile.release.package.rten-gemm]
+opt-level = 3
+[profile.release.package.rten-simd]
+opt-level = 3
+[profile.release.package.rten-vecmath]
+opt-level = 3
+[profile.release.package.rten-parallel]
+opt-level = 3
+[profile.release.package.rten-base]
+opt-level = 3
+[profile.release.package.rten-shape-inference]
+opt-level = 3
+[profile.release.package.rustfft]
+opt-level = 3
+
+# Tests run the model too, and unoptimised it takes half a minute a window set.
+[profile.dev.package."*"]
 opt-level = 3

@@ -2,9 +2,10 @@ name: release
 
 # Builds the executables and attaches them to a GitHub release.
 #
-# Flint has no dependencies and nothing is vendored, so unlike Cinder's release there is no
-# committed payload to verify — everything published here is built from the tagged source in this
-# run. What ships:
+# Nothing is vendored, so unlike Cinder's release there is no committed payload to verify —
+# everything published here is built from the tagged source in this run, with the crates
+# Cargo.lock names (the Moods engine's; THIRD_PARTY_LICENCES.txt goes out beside the programs).
+# What ships:
 #
 #   flint-windows-x64.exe      the one Windows file. Double-clicked it is the window, with no
 #                              terminal behind it; given a command (`scan`, `sync`, `scrobble`…)
@@ -163,6 +164,9 @@ jobs:
         with:
           merge-multiple: true
           path: dist
+
+      - name: Add the third-party licences
+        run: cp THIRD_PARTY_LICENCES.txt dist/
 
       - name: List what is being published, with checksums
         run: |

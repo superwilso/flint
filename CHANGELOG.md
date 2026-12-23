@@ -4,13 +4,13 @@
 
 ### Offline listening pilot
 
-- **Moods and similar songs.** The experimental [flint moods command](docs/MOODS.md)
-  analyses FLAC and MP3 recordings on the computer and writes a compact index.
-  It reuses completed analysis after an interruption. The pilot needs separate
-  model and preset files. Preview six moods, search, play a track and find similar
-  songs. Check matches before sending analysis to Cinder v0.5 over USB. The
-  Windows Moods tab and browser Check page also offer rebuild and removal.
-  Music and existing tags stay intact.
+- **Moods and similar songs.** [Moods](docs/MOODS.md) analyses FLAC and MP3 recordings on the
+  computer and writes a compact index for Cinder v0.5. **Set up** downloads the model once (35 MB,
+  checked before it is used); FFmpeg reads the music, and nothing else needs installing: no
+  Python. It reuses completed analysis after an interruption. Explore six moods, search, play a
+  track and find similar songs, then check matches and send to the player over USB. The Windows
+  Moods tab, the browser's Check page and `flint moods` offer the same. Music and existing tags
+  stay intact. **Settings ▸ Licences** and `flint licences` show the third-party licences.
 
 ### Palettes
 

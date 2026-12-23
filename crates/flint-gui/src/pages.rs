@@ -1364,6 +1364,8 @@ fn palette_editor(m: &Model, inner: i32, mut y: i32, bottom: i32, out: &mut Vec<
 /// The x of Settings' value column.
 const VALUE_X: i32 = PAD + 180;
 
+const LICENCES_LABEL: &str = "Licences";
+
 fn settings(m: &Model, inner: i32, mut y: i32, out: &mut Vec<Widget>) {
     let label =
         |out: &mut Vec<Widget>, y: i32, t: &str| out.push(w(Id::None, Rect::new(PAD, y + 5, 170, 20), Kind::Label, t));
@@ -1495,9 +1497,10 @@ fn settings(m: &Model, inner: i32, mut y: i32, out: &mut Vec<Widget>) {
         out,
         PAD,
         y,
-        inner,
+        inner - 170,
         &format!("Flint {} · MIT licence · github.com/superwilso/flint", env!("CARGO_PKG_VERSION")),
     );
+    tools(out, m, PAD + inner - tool_w(LICENCES_LABEL), y - 6, &[(Id::Licences, LICENCES_LABEL.into())]);
 }
 
 fn moods(m: &Model, inner: i32, mut y: i32, bottom: i32, out: &mut Vec<Widget>) {
@@ -1512,6 +1515,16 @@ fn moods(m: &Model, inner: i32, mut y: i32, bottom: i32, out: &mut Vec<Widget>) 
         "Analyse new music reuses previous results. Explore opens six mixes and Similar songs on this PC.",
     );
     y += 26;
+    // What is missing, each with the one button that gets it, as on SensMe.
+    let needs = [
+        (m.needs_setup, "35 MB download, once. Analyse and Rebuild need it.", Id::Mood(SetUp), SetUp.label()),
+        (m.no_ffmpeg, "FFmpeg, which reads the music files, is not on this PC.", Id::GetFfmpeg, "Get FFmpeg"),
+    ];
+    for (_, text, id, label) in needs.into_iter().filter(|n| n.0) {
+        let x = tools(out, m, PAD, y, &[(id, label.into())]);
+        out.push(w(Id::None, Rect::new(x + 4, y + 6, (PAD + inner - x - 4).max(40), 18), Kind::Hint, text.to_string()));
+        y += 38;
+    }
     let button = |task: crate::moods::Task| {
         (
             Id::Mood(task),
@@ -1538,10 +1551,12 @@ fn moods(m: &Model, inner: i32, mut y: i32, bottom: i32, out: &mut Vec<Widget>) 
     y += 46;
     let msg = if m.mood_confirm.is_some() {
         "Click the same button again to confirm."
+    } else if m.needs_setup {
+        "Press Set up first: the analysis needs its model."
     } else if m.library.is_none() {
         "Choose your music folder on Sync."
     } else {
-        "Analysis uses the optional local model. Clear PC cache removes reusable vectors only."
+        "Analysis runs on this PC. Clear PC cache removes reusable vectors only."
     };
     hint(out, PAD, y, inner, msg);
     y += 26;

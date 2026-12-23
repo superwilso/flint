@@ -221,8 +221,11 @@ input[type=number] { width: 8em; }
       </section>
       <section class="panel">
         <h2>Offline moods</h2>
-        <p>Use the optional local model to analyse your library. Explore opens six moods and similar songs. Send updates only the analysis on the player.</p>
+        <p>Analyse your library on this computer. Explore opens six moods and similar songs. Send updates only the analysis on the player.</p>
+        <p id="moods-needs" hidden>Press Set up first: 35 MB download, once. Analyse and Rebuild need it.</p>
+        <p>Analyse also uses FFmpeg: <a href="https://ffmpeg.org/download.html" target="_blank" rel="noopener">get FFmpeg</a>.</p>
         <div class="row" data-cmd="local-moods">
+          <button class="btn go" data-do="setup" hidden>Set up</button>
           <button class="btn" data-do="analyse">Analyse new music</button>
           <button class="btn" data-do="rebuild">Rebuild</button>
           <button class="btn" data-do="explore">Explore moods</button>
@@ -315,6 +318,10 @@ input[type=number] { width: 8em; }
         </div>
         <div class="row" data-cmd="import"><button class="btn go" data-do="once">Import</button></div>
       </section>
+      <section class="panel">
+        <h2>Third-party licences</h2>
+        <div class="row" data-cmd="licences"><button class="btn" data-do="once">Show the licences</button></div>
+      </section>
     </div>
   </div>
 
@@ -325,7 +332,7 @@ const T = new URLSearchParams(location.search).get('t');
 const $ = id => document.getElementById(id);
 const v = id => $(id).value.trim();
 const list = s => s.split(/[\s,]+/).filter(Boolean);
-let busy = false, last = '', ran = '';   // ran: the arguments of the last run, to match an Apply to its Preview
+let busy = false, needsSetup = false, last = '', ran = '';   // ran: the arguments of the last run, to match an Apply to its Preview
 
 class Ask extends Error { constructor(msg, id) { super(msg); this.id = id; } }
 const need = (id, what) => { const x = v(id); if (!x) throw new Ask(what, id); return x; };
@@ -377,11 +384,14 @@ const BUILD = {
     for (const id of ['wifi-name', 'wifi-pass', 'radio-add', 'radio-remove', 'lb-token']) $(id).value = '';
     return a;
   },
+  // cmd licences
+  licences: () => ['licences'],
   // cmd local-moods
   'local-moods': (action='send') => {
     const cmd='local-moods';
     if(action==='remove')return [cmd,action,player(),'--apply'];
     if(action==='clear')return [cmd,action,'--apply'];
+    if(action==='setup')return [cmd,action];
     if(action==='apply'||action==='send')return [cmd,'send',...drives()];
     return [cmd,action,lib()];
   },
@@ -449,10 +459,12 @@ function draw() {
   document.querySelectorAll('[data-do]').forEach(b => {
     const cmd = b.closest('[data-cmd]').dataset.cmd;
     const ok = b.dataset.do !== 'apply' || previewed(cmd);
-    b.disabled = busy || !ok;
+    b.disabled = busy || !ok || (needsSetup && ['analyse', 'rebuild'].includes(b.dataset.do));
+    if (b.dataset.do === 'setup') b.hidden = !needsSetup;
     const why = b.closest('[data-cmd]').querySelector('[data-why]');
     if (why && b.dataset.do === 'apply') why.textContent = busy || ok ? '' : 'Show what would happen first.';
   });
+  $('moods-needs').hidden = !needsSetup;
   $('stop').hidden = !busy;
 }
 
@@ -494,7 +506,7 @@ async function poll() {
   let s;
   try { s = await (await fetch('/state?t=' + T)).json(); }
   catch { $('status').textContent = 'Flint has closed. Start it again to carry on.'; $('status').className = ''; busy = true; draw(); return; }
-  busy = s.busy; last = s.last; players = s.players;
+  busy = s.busy; last = s.last; players = s.players; needsSetup = s.needsSetup;
   if (!$('library').placeholder.startsWith(s.home) && s.home) $('library').placeholder = s.home + '/Music';
   // The log: a "\r" rewrites its line, as in a terminal.
   const lines = s.log.split('\n').map(l => l.split('\r').filter(Boolean).pop() || '');

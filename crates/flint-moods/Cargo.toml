@@ -1,0 +1,12 @@
+[package]
+name = "flint-moods"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Flint's offline mood index and its transfer to the player"
+
+[dependencies]
+flint-core = { path = "../flint-core" }
+# The model's engine: the one outside crate, and only the two features the model needs.
+rten = { version = "0.28", default-features = false, features = ["onnx_format", "fft"] }
+rten-tensor = "0.28"

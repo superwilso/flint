@@ -53,13 +53,15 @@ use flint_core::{
 
 const USAGE: &str = "\
 usage:
+  flint local-moods setup
   flint local-moods (analyse|rebuild|explore) <folder>
   flint local-moods send <internal> [card] [--apply]
   flint local-moods remove <internal> --apply
   flint local-moods clear --apply
-  flint moods send <index> --internal <drive> [--sd <drive>] [--apply] [--python exe]
-  flint moods preview <index> <folder> [--seed recording-id] [--explore] [--python exe]
-  flint moods (<folder> | --list paths.txt) --model audio.onnx --presets presets.npy --out file.mood [--python exe] [--jobs N] [--cache dir] [--rebuild]
+  flint moods setup [--cache dir]
+  flint moods send <index> --internal <drive> [--sd <drive>] [--apply]
+  flint moods preview <index> <folder> [--seed recording-id] [--explore]
+  flint moods (<folder> | --list paths.txt) --out file.mood [--model audio.onnx] [--jobs N] [--cache dir] [--rebuild]
   flint scan <library folder> [--jobs N] [--cache dir]
   flint check <library folder | file.flac> [--jobs N] [--cache dir] [--all] [--verbose]
   flint analyse <track> [--out result.smfmf] [--param id=value]...
@@ -79,8 +81,9 @@ usage:
   flint themes [<volume>] | install <id> <volume> | editor
   flint backup <volume> [--cache dir]
   flint restore <volume> [<backup name>] [--apply] [--cache dir]
+  flint licences
   flint gui [--dark | --light]
-  flint gui-preview <out.svg> [--state fresh|ready|planned|working|done|scanning|player|radio|check|filtered|sensme|moods|likes|palettes|palette-new|palette-shop|themes|settings|signed-in] [--dark]";
+  flint gui-preview <out.svg> [--state fresh|ready|planned|working|done|scanning|player|radio|check|filtered|sensme|moods|moods-setup|likes|palettes|palette-new|palette-shop|themes|settings|signed-in] [--dark]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -118,6 +121,10 @@ fn main() -> ExitCode {
         Some("playlists") => playlists_cmd(&args[1..]),
         Some("player") => player_cmd(&args[1..]),
         Some("themes") => themes_cmd::run(&args[1..]),
+        Some("licences") => {
+            print!("{}", flint_gui::LICENCES);
+            Ok(())
+        }
         Some("backup") => backup_cmd(&args[1..], false),
         Some("restore") => backup_cmd(&args[1..], true),
         Some("gui") | Some("--gui") => opts(&args[1..]).and_then(|o| gui(o.dark)),
@@ -1239,6 +1246,12 @@ fn preview_model(state: &str) -> Result<flint_gui::Model, String> {
             m.tab = flint_gui::Tab::Moods;
             m.mood_log = vec!["384 recordings matched".into(), "Six moods, 38 songs each".into()];
         }
+        // Before the one download.
+        "moods-setup" => {
+            ready(&mut m);
+            m.needs_setup = true;
+            m.tab = flint_gui::Tab::Moods;
+        }
         "sensme" | "scanning" => {
             ready(&mut m);
             m.sensme_log = [
@@ -1268,7 +1281,7 @@ fn preview_model(state: &str) -> Result<flint_gui::Model, String> {
         other => {
             return Err(format!(
                 "unknown state {other}; one of fresh, ready, planned, working, done, scanning, \
-                 player, check, filtered, sensme, likes, palettes, palette-new, palette-shop, themes, settings, \
+                 player, check, filtered, sensme, moods, moods-setup, likes, palettes, palette-new, palette-shop, themes, settings, \
                  signed-in"
             ))
         }
@@ -1781,7 +1794,7 @@ mod window_parity {
     }
     use Where::*;
 
-    const PILOT: &str = "optional offline trial with separately supplied model and presets";
+    const PILOT: &str = "an offline trial on a folder or list and a model of your choosing";
     const DEV: &str = "a tool for working on Flint itself";
     const CACHE: &str = "the window always uses the default data folder";
     const JOBS: &str = "the window uses every core";
@@ -1806,9 +1819,7 @@ mod window_parity {
             ("moods --seed", CliOnly(PILOT)),
             ("moods --list", CliOnly(PILOT)),
             ("moods --model", CliOnly(PILOT)),
-            ("moods --presets", CliOnly(PILOT)),
             ("moods --out", CliOnly(PILOT)),
-            ("moods --python", CliOnly(PILOT)),
             ("moods --jobs", CliOnly(PILOT)),
             ("moods --cache", CliOnly(PILOT)),
             ("moods --rebuild", CliOnly(PILOT)),
@@ -1867,6 +1878,7 @@ mod window_parity {
             ("restore", Job(Job::Restore)),
             ("restore --apply", Job(Job::Restore)),
             ("restore --cache", CliOnly(CACHE)),
+            ("licences", Control(Id::Licences)),
             ("gui", CliOnly("opens the window")),
             ("gui --dark", Control(Id::Theme(flint_gui::ThemePref::Dark))),
             ("gui --light", Control(Id::Theme(flint_gui::ThemePref::Light))),

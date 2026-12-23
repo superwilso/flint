@@ -1,10 +1,9 @@
 name: ci
 
 # Every pull request, and every push to main (a branch push with a PR open would otherwise run
-# twice). Flint has no dependencies, so this is the whole gate: it
-# builds, it tests, and it builds the two Windows binaries a release ships — because a release
-# that discovers on tag day that the 32-bit helper no longer compiles is a release that does not
-# happen.
+# twice). This is the whole gate: it builds, it tests, and it builds the two Windows binaries a
+# release ships — because a release that discovers on tag day that the 32-bit helper no longer
+# compiles is a release that does not happen. The only outside crates are the Moods engine's.
 
 on:
   push:
@@ -14,6 +13,10 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  # The model Set up downloads, for the one test that runs it (the address and SHA-256 are in
+  # crates/flint-moods). Cached, so it is fetched once per system.
+  MODEL_URL: https://huggingface.co/Divi19/vibe-embed/resolve/8732fc14f199cd3a55b373ea3891b98fc177522e/mn20_as/audio_encoder_int8.onnx
+  MODEL_SHA256: 8ab03373ced4e37538e43f7a757ee030e62eaa21801bef793e8256fe1496f697
 
 jobs:
   test:
@@ -33,6 +36,18 @@ jobs:
       # a bug"; everything else still prints, and is still worth reading.
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D clippy::correctness -D clippy::suspicious
+      - name: Third-party licences are current
+        run: python3 tools/licences.py --check
+      - uses: actions/cache@v5
+        with:
+          path: mn20.onnx
+          key: model-${{ env.MODEL_SHA256 }}
+          enableCrossOsArchive: true
+      - name: Fetch the Moods model
+        run: |
+          [ -f mn20.onnx ] || curl -sSfL --retry 3 -o mn20.onnx "$MODEL_URL"
+          echo "$MODEL_SHA256  mn20.onnx" | sha256sum -c
+          echo "FLINT_MOOD_MODEL=$PWD/mn20.onnx" >> "$GITHUB_ENV"
       - name: Test
         run: cargo test --workspace
       # The window is Win32, so Linux cannot run it — but it CAN draw it. The preview is the
@@ -42,7 +57,7 @@ jobs:
       - name: Draw the window
         run: |
           cargo build -p flint
-          for state in fresh ready planned working done scanning player check filtered sensme moods likes palettes themes settings signed-in; do
+          for state in fresh ready planned working done scanning player check filtered sensme moods moods-setup likes palettes themes settings signed-in; do
               ./target/debug/flint gui-preview "gui-$state.svg" --state "$state"
           done
           ls -l gui-*.svg
@@ -62,9 +77,43 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: i686-pc-windows-msvc
+      - uses: actions/cache@v5
+        with:
+          path: mn20.onnx
+          key: model-${{ env.MODEL_SHA256 }}
+          enableCrossOsArchive: true
+      - name: Fetch the Moods model
+        shell: bash
+        run: |
+          [ -f mn20.onnx ] || curl -sSfL --retry 3 -o mn20.onnx "$MODEL_URL"
+          echo "$MODEL_SHA256  mn20.onnx" | sha256sum -c
+          echo "FLINT_MOOD_MODEL=$(cygpath -m "$PWD")/mn20.onnx" >> "$GITHUB_ENV"
       - name: Test
         run: cargo test --workspace
       - name: Build flint (x64, with the window)
         run: cargo build --release -p flint
       - name: Build the 32-bit SensMe helper
         run: cargo build --release -p sensme-helper --target i686-pc-windows-msvc
+
+  # Apple silicon and Intel: the Moods engine's own code differs on each.
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v5
+        with:
+          path: mn20.onnx
+          key: model-${{ env.MODEL_SHA256 }}
+          enableCrossOsArchive: true
+      - name: Fetch the Moods model
+        run: |
+          [ -f mn20.onnx ] || curl -sSfL --retry 3 -o mn20.onnx "$MODEL_URL"
+          echo "$MODEL_SHA256  mn20.onnx" | shasum -a 256 -c
+          echo "FLINT_MOOD_MODEL=$PWD/mn20.onnx" >> "$GITHUB_ENV"
+      - name: Test
+        run: cargo test --workspace

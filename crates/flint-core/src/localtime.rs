@@ -11,7 +11,7 @@
 //!
 //! The zone and its daylight-saving rules come from the operating system: `localtime_r` on Unix,
 //! `SystemTimeToTzSpecificLocalTime` on Windows. No time-zone database is carried here, in keeping
-//! with Flint having no dependencies. If the system cannot answer, the offset is taken as zero and
+//! with flint-core having no dependencies. If the system cannot answer, the offset is taken as zero and
 //! the timestamp goes out as written, which is what Flint did before.
 
 /// `local` (a wall-clock time written as if it were UTC) as the UTC instant it names, here.

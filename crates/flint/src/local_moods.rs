@@ -1,5 +1,5 @@
-//! The window and local browser use this narrow preset. They cannot choose an
-//! executable or output path. The CLI still accepts explicit evaluation assets.
+//! The window and local browser use this narrow preset. They cannot choose a model or an
+//! output path. The CLI still accepts both.
 use flint_core::cache;
 use std::{
     fs,
@@ -63,45 +63,18 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
     let home = cache::default_dir().join("moods");
     let local = |name: &str| home.join(name).display().to_string();
-    let exe = if cfg!(windows) { "runtime/Scripts/python.exe" } else { "runtime/bin/python" };
-    let python = if home.join(exe).is_file() {
-        local(exe)
-    } else if cfg!(windows) {
-        "python".into()
-    } else {
-        "python3".into()
-    };
     let index = local("library.mood");
     match (*verb, paths, apply) {
+        ("setup", [], false) => super::moods_cmd::setup(&cache::default_dir()),
         ("analyse" | "rebuild", [dir], false) => {
-            if !home.join("mn20.onnx").is_file() || !home.join("presets.npy").is_file() {
-                return Err(format!("Install the optional Moods assets in {}", home.display()));
-            }
-            let mut options = vec![
-                dir.to_string(),
-                "--model".into(),
-                local("mn20.onnx"),
-                "--presets".into(),
-                local("presets.npy"),
-                "--out".into(),
-                index,
-                "--python".into(),
-                python,
-            ];
+            let mut options = vec![dir.to_string(), "--out".into(), index];
             if *verb == "rebuild" {
                 options.push("--rebuild".into())
             }
             super::moods_cmd::run(&options)
         }
         ("explore", [dir], false) => {
-            super::mood_transfer::run(&[
-                "preview".into(),
-                index,
-                dir.to_string(),
-                "--explore".into(),
-                "--python".into(),
-                python,
-            ])?;
+            super::mood_transfer::run(&["preview".into(), index, dir.to_string(), "--explore".into()])?;
             #[cfg(not(windows))]
             {
                 let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
@@ -110,8 +83,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         ("send", [drive] | [drive, _], _) => {
-            let mut task =
-                vec!["send".into(), index, "--internal".into(), drive.to_string(), "--python".into(), python];
+            let mut task = vec!["send".into(), index, "--internal".into(), drive.to_string()];
             if let Some(card) = paths.get(1) {
                 task.extend(["--sd".into(), card.to_string()]);
             }

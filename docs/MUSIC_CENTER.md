@@ -67,7 +67,7 @@ about getting music onto a Walkman:
 ## 5. The gaps worth closing, in order
 
 1. ~~**A window.**~~ **Done** — `crates/flint-gui`, and `flint` with no arguments on Windows opens
-   it. It is a real Win32 window with no toolkit and no dependencies, the same approach as Cinder's
+   it. It is a real Win32 window with no toolkit, the same approach as Cinder's
    installer, but owner-drawn throughout rather than built from stock controls: one `layout()`
    decides where everything is, and both the painting and the hit test read it, so a control cannot
    be drawn in one place and clicked in another.

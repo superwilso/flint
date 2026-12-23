@@ -27,8 +27,8 @@ static BUSY: AtomicBool = AtomicBool::new(false);
 static LOG: Mutex<String> = Mutex::new(String::new());
 /// How the last command ended: "", "ok", "failed" or "stopped".
 static LAST: Mutex<&str> = Mutex::new("");
-// A mood job owns a Python worker. Use its cooperative stop signal so it
-// cannot publish an index after the window has reported cancellation.
+// A mood job is stopped by its cooperative stop signal, not killed, so it cannot publish an
+// index after the page has reported cancellation, and a download leaves no part file.
 struct Running {
     child: Child,
     stop: Option<PathBuf>,
@@ -164,6 +164,7 @@ fn handle(s: TcpStream, port: u16, token: &str) -> Result<(), String> {
 /// window itself.
 const COMMANDS: &[&str] = &[
     "local-moods",
+    "licences",
     "player",
     "scan",
     "check",
@@ -343,12 +344,13 @@ fn state() -> String {
     let home = std::env::var("HOME").unwrap_or_default();
     let players: Vec<String> = players().iter().map(|p| json(&p.display().to_string())).collect();
     format!(
-        "{{\"busy\":{},\"last\":{},\"os\":{},\"home\":{},\"players\":[{}],\"log\":{}}}",
+        "{{\"busy\":{},\"last\":{},\"os\":{},\"home\":{},\"players\":[{}],\"needsSetup\":{},\"log\":{}}}",
         BUSY.load(Ordering::SeqCst),
         json(&LAST.lock().unwrap()),
         json(std::env::consts::OS),
         json(&home),
         players.join(","),
+        flint_moods::setup::needed(&flint_core::cache::default_dir().join("moods")),
         json(&LOG.lock().unwrap())
     )
 }
@@ -425,6 +427,17 @@ mod tests {
         for (c, _) in &blocks {
             assert!(COMMANDS.contains(c), "the page has `// cmd {c}`, which /run refuses");
         }
+    }
+
+    /// The page offers Set up only while the model is missing, and holds Analyse until then.
+    #[test]
+    fn the_page_has_set_up_for_moods() {
+        assert!(state().contains("\"needsSetup\":"));
+        for part in ["data-do=\"setup\"", "35 MB download, once", "needsSetup = s.needsSetup", "['analyse', 'rebuild']"]
+        {
+            assert!(PAGE.contains(part), "the page lost {part}");
+        }
+        assert!(PAGE.contains(flint_core::engine::FFMPEG_URL), "the page lost its FFmpeg link");
     }
 
     #[test]

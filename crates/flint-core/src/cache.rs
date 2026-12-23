@@ -162,14 +162,21 @@ pub fn stat(path: &Path) -> io::Result<(u64, i64)> {
     Ok((m.len(), mtime))
 }
 
-pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+/// Temporary file, fsync, rename. The temporary name is the target's with `.partial` for its
+/// extension, so two writers must not share a stem at the same time.
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let tmp = path.with_extension("partial");
-    {
-        let mut f = File::create(&tmp)?;
+    // A leftover, or a link planted under this name, is removed and never written through.
+    let _ = fs::remove_file(&tmp);
+    let written = File::options().write(true).create_new(true).open(&tmp).and_then(|mut f| {
         f.write_all(bytes)?;
-        f.sync_all()?;
+        f.sync_all()
+    });
+    let done = written.and_then(|()| fs::rename(&tmp, path));
+    if done.is_err() {
+        let _ = fs::remove_file(&tmp);
     }
-    fs::rename(&tmp, path)
+    done
 }
 
 pub(crate) fn clean(field: &str) -> String {

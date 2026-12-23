@@ -69,13 +69,13 @@ DIRTY_AT_START=""
 [ -n "$(git status --porcelain)" ] && DIRTY_AT_START=1
 
 # ── 1. the workspace version must match the tag ─────────────────────────────────────────────
-# One number for all four crates (`version.workspace = true`), and Cargo.lock carries it for each.
+# One number for all five crates (`version.workspace = true`), and Cargo.lock carries it for each.
 HAVE="$(sed -n '/^\[workspace.package\]/,/^\[/ s/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
 [ -n "$HAVE" ] || die "Cargo.toml has no [workspace.package] version line — did its shape change?"
 if [ "$HAVE" != "$VER" ]; then
     if [ -z "$DRY" ]; then
         sed -i "/^\[workspace.package\]/,/^\[/ s/^version = \"$HAVE\"$/version = \"$VER\"/" Cargo.toml
-        for crate in flint flint-core flint-gui sensme-helper; do
+        for crate in flint flint-core flint-gui flint-moods sensme-helper; do
             sed -i "/^name = \"$crate\"$/,/^version = / s/^version = \".*\"$/version = \"$VER\"/" Cargo.lock
         done
     fi
@@ -207,7 +207,7 @@ ok "clippy clean"
 cargo test -q --workspace >/tmp/flint-release-test.log 2>&1 \
     || { tail -20 /tmp/flint-release-test.log; die "tests fail — see /tmp/flint-release-test.log"; }
 ok "tests pass ($(grep -o '[0-9]* passed' /tmp/flint-release-test.log | awk '{s+=$1} END {print s}'))"
-for state in fresh ready planned working "done" scanning player check filtered sensme likes palettes settings signed-in; do
+for state in fresh ready planned working "done" scanning player check filtered sensme moods moods-setup likes palettes settings signed-in; do
     "${CARGO_TARGET_DIR:-target}/debug/flint" gui-preview "$SHOTS_TMP/gui-$state.svg" --state "$state" >/dev/null \
         || die "the window cannot be drawn in state $state"
 done

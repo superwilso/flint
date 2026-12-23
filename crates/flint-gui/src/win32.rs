@@ -699,11 +699,12 @@ fn drain(state: &mut State) -> Vec<String> {
     open
 }
 
-/// Is Sony's engine here, and FFmpeg? Looked up again on every click so the SensMe page stops
-/// asking as soon as an install finishes. Two file checks and a walk of PATH.
+/// Is Sony's engine here, and FFmpeg, and Moods' model? Looked up again on every click so their
+/// pages stop asking as soon as an install finishes. A few file checks and a walk of PATH.
 fn look_for_sensme_tools(m: &mut Model) {
     m.no_engine = flint_core::engine::locate_engine_dll().is_none();
     m.no_ffmpeg = flint_core::engine::locate_ffmpeg().is_err();
+    m.needs_setup = flint_moods::setup::needed(&flint_core::cache::default_dir().join("moods"));
 }
 
 /// Hand `url` to whatever the person uses for web pages.

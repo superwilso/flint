@@ -3,7 +3,11 @@ name = "flint-gui"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Flint's window: a dependency-free Win32 front end over flint-core, and an SVG preview of it"
+description = "Flint's window: a Win32 front end over flint-core with no toolkit, and an SVG preview of it"
 
 [dependencies]
 flint-core = { path = "../flint-core" }
+
+# The window asks it whether Moods is set up; the drawing does not.
+[target.'cfg(windows)'.dependencies]
+flint-moods = { path = "../flint-moods" }

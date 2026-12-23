@@ -1,17 +1,20 @@
 //! The one place Flint talks to the network.
 //!
-//! Flint has no dependencies on purpose, and the standard library has no TLS — so this is not a
+//! flint-core has no dependencies on purpose, and the standard library has no TLS — so this is not a
 //! choice between crates, it is a choice between *whose* TLS. On Windows it is the system's:
 //! WinHTTP, declared the way `flint-gui` declares `user32`, which means the proxy settings, the
 //! certificate store and the TLS versions are the ones the machine is already configured with and
 //! Flint owns none of them. Everywhere else — which in practice means development on Linux — it
 //! shells out to `curl`, so the same code paths can be exercised without a Windows box.
 //!
-//! Scope is deliberately tiny: form-encoded POST and GET, text responses, one timeout. Last.fm and
-//! GitHub's raw files (the palette shop) are the only things on the other end, and a bigger client
-//! would only be more to get wrong.
+//! Scope is deliberately tiny: form-encoded POST and GET with short responses (Last.fm, and GitHub's
+//! raw files for the palette shop), and one download to a file (`get_to_file`, for Moods' model). A
+//! bigger client would only be more to get wrong.
 
 use std::fmt;
+use std::path::Path;
+
+const AGENT: &str = concat!("flint/", env!("CARGO_PKG_VERSION"));
 
 /// What came back. The status is kept because Last.fm answers 4xx WITH a useful XML body, so the
 /// caller has to see both — throwing on status alone would discard the error message.
@@ -87,6 +90,63 @@ pub fn get_form(url: &str, fields: &[(String, String)]) -> Result<Response, Erro
     send(&full, None)
 }
 
+/// Download `url` into `target`: https only (redirects too), at most `size` bytes, no overall time
+/// limit but given up after 30 s without data. It is written to disk as it arrives, under
+/// `<target>.part`, and gets its real name only once `check` passes; every failure and cancel
+/// removes it. `progress` is `(done, size)`.
+pub fn get_to_file(
+    url: &str,
+    target: &Path,
+    size: u64,
+    progress: &mut dyn FnMut(u64, u64),
+    cancel: &dyn Fn() -> bool,
+    check: &dyn Fn(&Path) -> Result<(), String>,
+) -> Result<(), Error> {
+    split_url(url)?;
+    fetch_to_file(url, target, size, progress, cancel, check)
+}
+
+/// [`get_to_file`] without the https check, which the tests' local server cannot pass.
+fn fetch_to_file(
+    url: &str,
+    target: &Path,
+    size: u64,
+    progress: &mut dyn FnMut(u64, u64),
+    cancel: &dyn Fn() -> bool,
+    check: &dyn Fn(&Path) -> Result<(), String>,
+) -> Result<(), Error> {
+    let mut name = target.file_name().unwrap_or_default().to_os_string();
+    name.push(".part");
+    let part = target.with_file_name(name);
+    let io = |e: std::io::Error| Error(format!("{}: {e}", part.display()));
+    // What a killed run left behind.
+    match std::fs::remove_file(&part) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io(e)),
+        _ => {}
+    }
+    let done = download(url, &part, size, progress, cancel)
+        .and_then(|()| check(&part).map_err(Error))
+        .and_then(|()| std::fs::rename(&part, target).map_err(io));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    done
+}
+
+fn too_big(size: u64) -> Error {
+    Error(format!("the download is larger than the {size} bytes expected, so it was stopped"))
+}
+
+fn cancelled() -> Error {
+    Error("Cancelled".into())
+}
+
+#[cfg(windows)]
+use windows_impl::download;
+
+#[cfg(not(windows))]
+use curl_impl::download;
+
 /// `https://host/path` → (host, path). Only https, for every endpoint (Last.fm, and GitHub for the
 /// shared palettes): a plain-http fallback would send a session key in clear.
 fn split_url(url: &str) -> Result<(String, String), Error> {
@@ -111,8 +171,10 @@ fn send_bytes(url: &str, body: Option<&str>) -> Result<(u16, Vec<u8>), Error> {
 
 #[cfg(windows)]
 mod windows_impl {
-    use super::{split_url, Error};
+    use super::{cancelled, split_url, too_big, Error, AGENT};
     use std::ffi::c_void;
+    use std::io::Write;
+    use std::path::Path;
 
     type Handle = *mut c_void;
 
@@ -162,6 +224,7 @@ mod windows_impl {
     const INTERNET_DEFAULT_HTTPS_PORT: u16 = 443;
     const WINHTTP_FLAG_SECURE: u32 = 0x0080_0000;
     const WINHTTP_QUERY_STATUS_CODE: u32 = 19;
+    const WINHTTP_QUERY_CONTENT_LENGTH: u32 = 5;
     const WINHTTP_QUERY_FLAG_NUMBER: u32 = 0x2000_0000;
 
     fn wide(s: &str) -> Vec<u16> {
@@ -186,7 +249,7 @@ mod windows_impl {
         static SESSION: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
         let mut held = SESSION.lock().unwrap_or_else(|e| e.into_inner());
         if *held == 0 {
-            let agent = wide(concat!("flint/", env!("CARGO_PKG_VERSION")));
+            let agent = wide(AGENT);
             unsafe {
                 let h = WinHttpOpen(
                     agent.as_ptr(),
@@ -199,7 +262,8 @@ mod windows_impl {
                     return Err(Error(format!("could not start WinHTTP (error {})", GetLastError())));
                 }
                 // 30 s each, the same figure the Python tool used: long enough for a slow link,
-                // short enough that a dead network does not look like a hang.
+                // short enough that a dead network does not look like a hang. Each is per step, so
+                // a long download that keeps arriving is not cut off.
                 WinHttpSetTimeouts(h, 30_000, 30_000, 30_000, 30_000);
                 *held = h as usize;
             }
@@ -207,19 +271,26 @@ mod windows_impl {
         Ok(*held as Handle)
     }
 
-    pub fn send(url: &str, body: Option<&str>) -> Result<(u16, Vec<u8>), Error> {
-        let (host, path) = split_url(url)?;
-        let host_w = wide(&host);
-        let path_w = wide(&path);
+    /// A request that has been answered: the handles (dropped request first) and the status.
+    struct Answer {
+        request: Owned,
+        _connect: Owned,
+        status: u16,
+    }
+
+    fn open(host: &str, port: u16, path: &str, secure: bool, body: Option<&str>) -> Result<Answer, Error> {
+        let host_w = wide(host);
+        let path_w = wide(path);
         let verb = wide(if body.is_some() { "POST" } else { "GET" });
         let session = session()?;
 
         unsafe {
-            let connect = Owned(WinHttpConnect(session, host_w.as_ptr(), INTERNET_DEFAULT_HTTPS_PORT, 0));
+            let connect = Owned(WinHttpConnect(session, host_w.as_ptr(), port, 0));
             if connect.0.is_null() {
                 return Err(Error(format!("could not reach {host} (error {})", GetLastError())));
             }
 
+            // Redirects are WinHTTP's to follow, and its default policy refuses https → http.
             let request = Owned(WinHttpOpenRequest(
                 connect.0,
                 verb.as_ptr(),
@@ -227,7 +298,7 @@ mod windows_impl {
                 std::ptr::null(),
                 std::ptr::null(),
                 std::ptr::null(),
-                WINHTTP_FLAG_SECURE,
+                if secure { WINHTTP_FLAG_SECURE } else { 0 },
             ));
             if request.0.is_null() {
                 return Err(Error(format!("could not open the request (error {})", GetLastError())));
@@ -255,40 +326,108 @@ mod windows_impl {
                 return Err(Error(format!("no response from {host} (error {})", GetLastError())));
             }
 
-            let mut status: u32 = 0;
-            let mut size = std::mem::size_of::<u32>() as u32;
+            let status = number(&request, WINHTTP_QUERY_STATUS_CODE).unwrap_or(0) as u16;
+            Ok(Answer { request, _connect: connect, status })
+        }
+    }
+
+    /// A numeric header of the answer, when it has one.
+    fn number(request: &Owned, header: u32) -> Option<u32> {
+        let mut value: u32 = 0;
+        let mut size = std::mem::size_of::<u32>() as u32;
+        let ok = unsafe {
             WinHttpQueryHeaders(
                 request.0,
-                WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                header | WINHTTP_QUERY_FLAG_NUMBER,
                 std::ptr::null(),
-                (&mut status as *mut u32).cast::<c_void>(),
+                (&mut value as *mut u32).cast::<c_void>(),
                 &mut size,
                 std::ptr::null_mut(),
-            );
+            )
+        };
+        (ok != 0).then_some(value)
+    }
 
-            let mut raw: Vec<u8> = Vec::new();
+    /// Hand the body to `sink` a piece at a time.
+    fn read(answer: &Answer, sink: &mut dyn FnMut(&[u8]) -> Result<(), Error>) -> Result<(), Error> {
+        let request = answer.request.0;
+        let mut buffer = vec![0u8; 64 << 10];
+        unsafe {
             loop {
                 let mut available: u32 = 0;
-                if WinHttpQueryDataAvailable(request.0, &mut available) == 0 {
+                if WinHttpQueryDataAvailable(request, &mut available) == 0 {
                     return Err(Error(format!("the response stopped early (error {})", GetLastError())));
                 }
                 if available == 0 {
-                    break;
+                    return Ok(());
                 }
-                let start = raw.len();
-                raw.resize(start + available as usize, 0);
+                let want = available.min(buffer.len() as u32);
                 let mut read: u32 = 0;
-                if WinHttpReadData(request.0, raw[start..].as_mut_ptr().cast::<c_void>(), available, &mut read) == 0 {
+                if WinHttpReadData(request, buffer.as_mut_ptr().cast::<c_void>(), want, &mut read) == 0 {
                     return Err(Error(format!("could not read the response (error {})", GetLastError())));
                 }
-                raw.truncate(start + read as usize);
                 if read == 0 {
-                    break;
+                    return Ok(());
                 }
+                sink(&buffer[..read as usize])?;
             }
-
-            Ok((status as u16, raw))
         }
+    }
+
+    pub fn send(url: &str, body: Option<&str>) -> Result<(u16, Vec<u8>), Error> {
+        let (host, path) = split_url(url)?;
+        let answer = open(&host, INTERNET_DEFAULT_HTTPS_PORT, &path, true, body)?;
+        let mut raw: Vec<u8> = Vec::new();
+        read(&answer, &mut |piece| {
+            raw.extend_from_slice(piece);
+            Ok(())
+        })?;
+        Ok((answer.status, raw))
+    }
+
+    pub fn download(
+        url: &str,
+        part: &Path,
+        size: u64,
+        progress: &mut dyn FnMut(u64, u64),
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<(), Error> {
+        // The tests' server is plain http on a port of its own; nothing else can reach this.
+        let local = url.strip_prefix("http://").filter(|_| cfg!(test)).and_then(|rest| {
+            let (address, path) = rest.split_once('/')?;
+            let (host, port) = address.split_once(':')?;
+            Some((host.to_string(), port.parse::<u16>().ok()?, format!("/{path}")))
+        });
+        let answer = match local {
+            Some((host, port, path)) => open(&host, port, &path, false, None)?,
+            None => {
+                let (host, path) = split_url(url)?;
+                open(&host, INTERNET_DEFAULT_HTTPS_PORT, &path, true, None)?
+            }
+        };
+        if answer.status != 200 {
+            return Err(Error(format!("{url}: the server answered {}", answer.status)));
+        }
+        let io = |e: std::io::Error| Error(format!("{}: {e}", part.display()));
+        let mut file = std::fs::File::create(part).map_err(io)?;
+        let mut done = 0u64;
+        read(&answer, &mut |piece| {
+            if cancel() {
+                return Err(cancelled());
+            }
+            done += piece.len() as u64;
+            if done > size {
+                return Err(too_big(size));
+            }
+            file.write_all(piece).map_err(io)?;
+            progress(done, size);
+            Ok(())
+        })?;
+        // A server that hangs up early reads as a normal end to WinHTTP (curl calls it an error).
+        if number(&answer.request, WINHTTP_QUERY_CONTENT_LENGTH).is_some_and(|length| done < u64::from(length)) {
+            return Err(Error("the download stopped early".into()));
+        }
+        file.sync_all().map_err(io)
     }
 }
 
@@ -296,21 +435,76 @@ mod windows_impl {
 
 #[cfg(not(windows))]
 mod curl_impl {
-    use super::{split_url, Error};
+    use super::{cancelled, split_url, too_big, Error, AGENT};
     use std::io::Write;
+    use std::path::Path;
     use std::process::{Command, Stdio};
+
+    fn curl() -> Command {
+        let mut command = Command::new("curl");
+        command.arg("--silent").arg("--show-error").arg("--user-agent").arg(AGENT);
+        command
+    }
+
+    fn missing(e: std::io::Error) -> Error {
+        Error(format!("curl is needed for network access on this platform: {e}"))
+    }
+
+    /// curl writes the file; this watches it for progress, the size limit and cancel.
+    pub fn download(
+        url: &str,
+        part: &Path,
+        size: u64,
+        progress: &mut dyn FnMut(u64, u64),
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<(), Error> {
+        // Plain http is only the tests' server. A redirect is https or refused, tests included.
+        let first = if cfg!(test) && url.starts_with("http://") { "=http" } else { "=https" };
+        let mut child = curl()
+            .args(["--fail", "--location", "--max-redirs", "10"])
+            .args(["--proto", first, "--proto-redir", "=https"])
+            // No --max-time: give up only when nothing has arrived for 30 s.
+            .args(["--connect-timeout", "30", "--speed-limit", "1", "--speed-time", "30"])
+            .arg("--output")
+            .arg(part)
+            .arg(url)
+            .stdin(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(missing)?;
+        let watched = loop {
+            let ended = child.try_wait().map_err(|e| Error(e.to_string()));
+            let done = std::fs::metadata(part).map_or(0, |m| m.len());
+            if done > size {
+                break Err(too_big(size));
+            }
+            if cancel() {
+                break Err(cancelled());
+            }
+            progress(done, size);
+            match ended {
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
+                Ok(Some(status)) => break Ok(status),
+                Err(e) => break Err(e),
+            }
+        };
+        if watched.is_err() {
+            let _ = child.kill();
+        }
+        let out = child.wait_with_output().map_err(|e| Error(e.to_string()))?;
+        if !watched?.success() {
+            return Err(Error(format!("download failed: {}", String::from_utf8_lossy(&out.stderr).trim())));
+        }
+        Ok(())
+    }
 
     pub fn send(url: &str, body: Option<&str>) -> Result<(u16, Vec<u8>), Error> {
         // Same refusal as the Windows path: https or nothing, checked before curl is spawned.
         split_url(url)?;
-        let mut command = Command::new("curl");
+        let mut command = curl();
         command
-            .arg("--silent")
-            .arg("--show-error")
             .arg("--max-time")
             .arg("30")
-            .arg("--user-agent")
-            .arg(concat!("flint/", env!("CARGO_PKG_VERSION")))
             // The status code, on its own line, after the body: one call, both facts.
             .arg("--write-out")
             .arg("\n%{http_code}")
@@ -322,12 +516,8 @@ mod curl_impl {
                 .arg("--data-binary")
                 .arg("@-");
         }
-        let mut child = command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| Error(format!("curl is needed for network access on this platform: {e}")))?;
+        let mut child =
+            command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(missing)?;
         if let Some(text) = body {
             if let Some(mut stdin) = child.stdin.take() {
                 stdin.write_all(text.as_bytes()).map_err(|e| Error(e.to_string()))?;
@@ -347,7 +537,199 @@ mod curl_impl {
 
 #[cfg(test)]
 mod tests {
-    use super::{encode_form, percent_encode, split_url};
+    use super::{encode_form, fetch_to_file, get_to_file, percent_encode, split_url};
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::path::{Path, PathBuf};
+
+    /// A server for one request: `head`, then the pieces with a pause before each.
+    fn serve(head: String, pieces: Vec<Vec<u8>>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/file", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let Ok((mut socket, _)) = listener.accept() else { return };
+            let _ = socket.read(&mut [0u8; 4096]);
+            let _ = socket.write_all(head.as_bytes());
+            for piece in pieces {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                if socket.write_all(&piece).is_err() {
+                    return;
+                }
+            }
+        });
+        url
+    }
+
+    fn ok(length: usize) -> String {
+        format!("HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n")
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("flint-http-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn get(url: &str, target: &Path, size: u64) -> Result<(), String> {
+        fetch_to_file(url, target, size, &mut |_, _| {}, &|| false, &|_| Ok(())).map_err(|e| e.0)
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> =
+            std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn a_download_lands_under_its_name_and_replaces_what_was_there() {
+        let dir = folder("good");
+        let target = dir.join("model.bin");
+        std::fs::write(&target, b"old").unwrap();
+        // Left by a run that was killed.
+        std::fs::write(dir.join("model.bin.part"), [9u8; 100]).unwrap();
+        // Or a link planted under that name, which is removed and never written through.
+        #[cfg(unix)]
+        {
+            std::fs::write(dir.join("victim"), b"mine").unwrap();
+            std::fs::remove_file(dir.join("model.bin.part")).unwrap();
+            std::os::unix::fs::symlink(dir.join("victim"), dir.join("model.bin.part")).unwrap();
+        }
+        let body: Vec<u8> = (0..=255).cycle().take(200_000).collect();
+        let url = serve(ok(body.len()), body.chunks(50_000).map(<[u8]>::to_vec).collect());
+        let mut seen = Vec::new();
+        fetch_to_file(&url, &target, body.len() as u64, &mut |d, t| seen.push((d, t)), &|| false, &|part| {
+            assert_eq!(std::fs::read(part).unwrap().len(), 200_000, "checked before it has its name");
+            assert_eq!(std::fs::read(part.with_file_name("model.bin")).unwrap(), b"old");
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), body);
+        #[cfg(unix)]
+        {
+            assert_eq!(std::fs::read(dir.join("victim")).unwrap(), b"mine");
+            std::fs::remove_file(dir.join("victim")).unwrap();
+        }
+        assert_eq!(names(&dir), ["model.bin"]);
+        assert_eq!(seen.last(), Some(&(200_000, 200_000)));
+        assert!(seen.windows(2).all(|w| w[0].0 <= w[1].0));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_failed_download_leaves_nothing_and_keeps_the_old_file() {
+        let dir = folder("bad");
+        let target = dir.join("model.bin");
+        std::fs::write(&target, b"old").unwrap();
+        let untouched = |why: &str| {
+            assert_eq!(names(&dir), ["model.bin"], "{why}");
+            assert_eq!(std::fs::read(&target).unwrap(), b"old", "{why}");
+        };
+        // Too big, said up front and not.
+        let big = vec![1u8; 5000];
+        assert!(get(&serve(ok(big.len()), vec![big.clone()]), &target, 4999).unwrap_err().contains("larger"));
+        untouched("too big");
+        let unsaid = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_string();
+        assert!(get(&serve(unsaid, vec![big.clone()]), &target, 100).unwrap_err().contains("larger"));
+        untouched("too big, no length");
+        // Cut short by the server.
+        assert!(get(&serve(ok(10_000), vec![big.clone()]), &target, 10_000).is_err());
+        untouched("cut short");
+        // Not found is not a file.
+        let gone = "HTTP/1.1 404 Not Found\r\nContent-Length: 4\r\nConnection: close\r\n\r\n".to_string();
+        assert!(get(&serve(gone, vec![b"nope".to_vec()]), &target, 4).is_err());
+        untouched("404");
+        // The caller's check (the SHA-256) refuses it.
+        let url = serve(ok(5000), vec![big]);
+        let refused = fetch_to_file(&url, &target, 5000, &mut |_, _| {}, &|| false, &|_| Err("wrong".into()));
+        assert_eq!(refused.unwrap_err().0, "wrong");
+        untouched("check");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn cancel_half_way_stops_it_and_removes_the_part() {
+        let dir = folder("cancel");
+        let target = dir.join("model.bin");
+        let url = serve(ok(40 * 100_000), vec![vec![0u8; 100_000]; 40]);
+        let half = std::cell::Cell::new(false);
+        let start = std::time::Instant::now();
+        let done = fetch_to_file(
+            &url,
+            &target,
+            40 * 100_000,
+            &mut |done, total| half.set(done > 0 && done < total),
+            &|| half.get(),
+            &|_| Ok(()),
+        );
+        assert_eq!(done.unwrap_err().0, "Cancelled");
+        assert!(start.elapsed().as_secs() < 3, "waited for the whole file");
+        assert!(names(&dir).is_empty(), "{:?}", names(&dir));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn only_https_is_downloaded_and_no_redirect_to_http_is_followed() {
+        let dir = folder("redirect");
+        let target = dir.join("model.bin");
+        let plain = serve(ok(4), vec![b"data".to_vec()]);
+        let refused = get_to_file(&plain, &target, 4, &mut |_, _| {}, &|| false, &|_| Ok(()));
+        assert!(refused.unwrap_err().0.contains("only https"));
+        // Elsewhere the refusal is curl's; Windows' is WinHTTP's default, which an http server
+        // cannot show: see `redirects_from_https_to_http_are_refused` below.
+        #[cfg(not(windows))]
+        {
+            let to = serve(ok(4), vec![b"data".to_vec()]);
+            let moved = format!("HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\n\r\n");
+            assert!(get(&serve(moved, Vec::new()), &target, 4).is_err());
+        }
+        assert!(names(&dir).is_empty(), "{:?}", names(&dir));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// 70 s of waiting, so by hand: `cargo test -p flint-core --lib http -- --ignored`.
+    #[test]
+    #[ignore]
+    fn a_slow_download_goes_on_and_a_silent_one_is_given_up_after_30_s() {
+        let dir = folder("stall");
+        let target = dir.join("model.bin");
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/file", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let _ = socket.read(&mut [0u8; 4096]);
+            let _ = socket.write_all(ok(1000).as_bytes());
+            // 40 s of 100 bytes every 5 s, then nothing.
+            for _ in 0..8 {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                let _ = socket.write_all(&[0u8; 100]);
+            }
+            std::thread::sleep(std::time::Duration::from_secs(120));
+        });
+        let start = std::time::Instant::now();
+        let mut last = 0;
+        let done = fetch_to_file(&url, &target, 1000, &mut |d, _| last = d, &|| false, &|_| Ok(()));
+        let seconds = start.elapsed().as_secs();
+        assert!(done.is_err());
+        assert!(last == 800 && (65..90).contains(&seconds), "{last} bytes, {seconds} s");
+        assert!(names(&dir).is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Needs the network, so by hand: `cargo test -p flint-core --lib http -- --ignored`.
+    #[test]
+    #[ignore]
+    fn redirects_from_https_to_http_are_refused() {
+        let dir = folder("https-redirect");
+        let target = dir.join("page");
+        let to = |url: &str| format!("https://httpbin.org/redirect-to?url={url}");
+        get(&to("https%3A%2F%2Fexample.com%2F"), &target, 1 << 20).expect("https to https is followed");
+        std::fs::remove_file(&target).unwrap();
+        assert!(get(&to("http%3A%2F%2Fexample.com%2F"), &target, 1 << 20).is_err());
+        assert!(names(&dir).is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn a_value_survives_encoding() {

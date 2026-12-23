@@ -9,7 +9,7 @@
 //! **Why there is no toolkit.** The same reason `cinder-installer` has none: this is an executable
 //! people download and run against their music, and every crate added is one more thing they have to
 //! trust. Windows already ships a window, buttons and a font. So `win32.rs` talks to
-//! user32/gdi32/comdlg32 directly, and everything above it is plain Rust with no dependencies.
+//! user32/gdi32/comdlg32 directly, and everything above it is plain Rust with no toolkit.
 //!
 //! **The shape, and why it is this shape.** The platform layer knows nothing about Flint and Flint
 //! knows nothing about Windows:
@@ -156,8 +156,10 @@ pub enum Id {
     LastfmGetKey,
     /// SensMe ▸ open Sony's Music Center download page, which installs the analysis engine.
     GetMusicCenter,
-    /// SensMe ▸ open FFmpeg's download page.
+    /// SensMe and Moods ▸ open FFmpeg's download page.
     GetFfmpeg,
+    /// Settings ▸ the licences of what is built into Flint, opened as a text file.
+    Licences,
     /// Settings ▸ Last.fm ▸ sign in through the browser.
     LastfmSignIn,
     LastfmSignOut,
@@ -631,7 +633,7 @@ pub enum Hold {
 
 impl Job {
     /// Every job, in the order `code` numbers them.
-    pub const ALL: [Job; 32] = [
+    pub const ALL: [Job; 33] = [
         Job::Plan,
         Job::Apply,
         Job::Scan,
@@ -664,6 +666,7 @@ impl Job {
         Job::Mood(moods::Task::Send),
         Job::Mood(moods::Task::Remove),
         Job::Mood(moods::Task::Clear),
+        Job::Mood(moods::Task::SetUp),
     ];
 
     /// A small number for the platform layer's messages.
@@ -1090,6 +1093,8 @@ pub struct Model {
     /// What new SensMe analysis still needs on this PC. Both false until the window has looked.
     pub no_engine: bool,
     pub no_ffmpeg: bool,
+    /// Moods' model is not downloaded yet. False until the window has looked.
+    pub needs_setup: bool,
     /// The folder of `.palette` files on this PC.
     pub palette_dir: Option<PathBuf>,
     /// The last palette check: the built-in palette first, then every file by name.
@@ -2179,6 +2184,8 @@ pub fn job_of(id: Id) -> Option<Job> {
 fn ready(m: &Model, job: Job) -> bool {
     let volume = m.volumes.iter().any(Option::is_some);
     match job {
+        Job::Mood(moods::Task::SetUp) => m.needs_setup,
+        Job::Mood(moods::Task::Analyse | moods::Task::Rebuild) if m.needs_setup => false,
         Job::Mood(t) => (!t.library() || m.library.is_some()) && (!t.player() || m.volumes[0].is_some()),
         Job::Plan => m.library.is_some() && volume,
         Job::Apply => m.library.is_some() && volume && m.planned,
@@ -2225,6 +2232,7 @@ pub fn live(m: &Model, id: Id) -> bool {
         | Id::LastfmGetKey
         | Id::GetMusicCenter
         | Id::GetFfmpeg
+        | Id::Licences
         | Id::PlayerView(_) => true,
         Id::PickLibrary => !m.library_locked(),
         Id::PickVolume(_) | Id::ClearVolume(_) => !m.volumes_locked(),
@@ -2569,12 +2577,24 @@ pub fn paste(m: &mut Model, text: &str) {
     m.typed_into(f);
 }
 
-/// A page on the web a control opens in the browser, rather than a job.
+/// The licences of the crates and the model Flint carries or downloads (tools/licences.py).
+pub const LICENCES: &str = include_str!("../../../THIRD_PARTY_LICENCES.txt");
+
+/// [`LICENCES`] written to Flint's folder in the temp directory, for the system to open.
+fn licences_target() -> Option<String> {
+    let dir = std::env::temp_dir().join("flint");
+    let file = dir.join("third-party-licences.txt");
+    std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&file, LICENCES)).ok()?;
+    Some(file.display().to_string())
+}
+
+/// A page on the web, or a file of Flint's, that a control opens rather than starting a job.
 pub fn url_for(m: &Model, id: Id) -> Option<String> {
     match id {
         Id::LastfmGetKey => Some(flint_core::lastfm::CREATE_KEY_URL.into()),
         Id::GetMusicCenter => Some(flint_core::engine::MUSIC_CENTER_URL.into()),
         Id::GetFfmpeg => Some(flint_core::engine::FFMPEG_URL.into()),
+        Id::Licences => licences_target(),
         Id::BrowsePalettes => Some(format!("{}/tree/main/palettes", flint_core::palette::SHARED_REPO)),
         Id::BrowseThemes if live(m, id) => Some(flint_core::theme::SITE.into()),
         Id::ThemeEditor if live(m, id) => Some(themes::editor_target()),
@@ -2766,6 +2786,9 @@ pub fn finished(m: &mut Model, job: Job, result: Result<String, String>) -> Opti
     }
     if job == Job::InstallTheme {
         m.themes.installing = None;
+    }
+    if job == Job::Mood(moods::Task::SetUp) && result.is_ok() {
+        m.needs_setup = false;
     }
     let (line, err) = match result {
         Ok(word) => (word, None),
@@ -3239,6 +3262,43 @@ mod tests {
             assert_eq!(click(&mut m, Id::Mood(action)), None);
             assert_eq!(click(&mut m, Id::Mood(action)), Some(Job::Mood(action)));
         }
+    }
+
+    #[test]
+    fn moods_wait_for_set_up_once() {
+        use moods::Task::*;
+        let mut m = ready();
+        m.tab = Tab::Moods;
+        m.needs_setup = true;
+        let drawn = |m: &Model| layout(m, MIN_W, MIN_H).iter().map(|w| w.id).collect::<Vec<_>>();
+        assert!(drawn(&m).contains(&Id::Mood(SetUp)));
+        assert!(layout(&m, W, H).iter().any(|w| w.text.contains("35 MB download, once")));
+        assert!(!live(&m, Id::Mood(Analyse)) && !live(&m, Id::Mood(Rebuild)));
+        assert!(live(&m, Id::Mood(Explore)) && live(&m, Id::Mood(Send)));
+        assert_eq!(click(&mut m, Id::Mood(SetUp)), Some(Job::Mood(SetUp)));
+        started(&mut m, Job::Mood(SetUp));
+        assert!(finished(&mut m, Job::Mood(SetUp), Err("Cancelled".into())).is_some());
+        assert!(m.needs_setup, "a cancelled download is not a set up");
+        finished(&mut m, Job::Mood(SetUp), Ok("Set up complete".into()));
+        assert!(!drawn(&m).contains(&Id::Mood(SetUp)) && !live(&m, Id::Mood(SetUp)));
+        assert!(live(&m, Id::Mood(Analyse)) && live(&m, Id::Mood(Rebuild)));
+        // Without FFmpeg the page offers it, as SensMe's does.
+        assert!(!drawn(&m).contains(&Id::GetFfmpeg));
+        m.no_ffmpeg = true;
+        assert!(drawn(&m).contains(&Id::GetFfmpeg));
+    }
+
+    #[test]
+    fn the_licences_open_from_settings() {
+        let mut m = Model::new();
+        m.tab = Tab::Settings;
+        for (w, h) in [(W, H), (MIN_W, MIN_H)] {
+            assert!(layout(&m, w, h).iter().any(|x| x.id == Id::Licences && x.rect.bottom() <= h));
+        }
+        assert!(live(&m, Id::Licences));
+        let file = url_for(&m, Id::Licences).unwrap();
+        assert_eq!(std::fs::read_to_string(file).unwrap(), LICENCES);
+        assert!(LICENCES.contains("Apache License") && LICENCES.contains("Vibe-Embed"));
     }
 
     #[test]

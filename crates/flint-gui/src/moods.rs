@@ -1,5 +1,5 @@
 //! The Windows and browser jobs call the same fixed local-moods commands.
-//! Only the standalone CLI accepts a custom interpreter, model or output path.
+//! Only the standalone CLI accepts a custom model or output path.
 use crate::job::{Settings, Update};
 use std::{
     io::{BufRead, BufReader, Read},
@@ -13,6 +13,8 @@ use std::{
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Task {
+    /// Download the model, once. Offered until it is there.
+    SetUp,
     Analyse,
     Rebuild,
     Explore,
@@ -33,6 +35,7 @@ impl Task {
     }
     pub fn label(self) -> &'static str {
         match self {
+            Self::SetUp => "Set up",
             Self::Analyse => "Analyse new music",
             Self::Rebuild => "Rebuild",
             Self::Explore => "Explore moods",
@@ -44,6 +47,7 @@ impl Task {
     }
     fn verb(self) -> &'static str {
         match self {
+            Self::SetUp => "setup",
             Self::Analyse => "analyse",
             Self::Rebuild => "rebuild",
             Self::Explore => "explore",
@@ -71,7 +75,7 @@ pub fn run(task: Task, s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(U
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x08000000);
     }
-    // Cancellation remains cooperative across the interpreter boundary.
+    // Cancellation is cooperative: the child stops between pieces of work and tidies up.
     let stop = flint_core::cache::default_dir().join(format!("mood-stop-{}", std::process::id()));
     std::fs::create_dir_all(stop.parent().unwrap()).map_err(|e| e.to_string())?;
     if stop.exists() {

@@ -12,6 +12,12 @@
   Moods tab, the browser's Check page and `flint moods` offer the same. Music and existing tags
   stay intact. **Settings ▸ Licences** and `flint licences` show the third-party licences.
 
+### On the player
+
+- **The backup holds more**: the radio stations, installed themes and the songs kept together
+  (Cinder v0.5). Accounts and Wi-Fi networks stay out of it, since their files hold sign-ins and
+  passwords.
+
 ### Palettes
 
 - **Shared themes.** Palettes ▸ Themes (and `flint themes`) lists the themes in

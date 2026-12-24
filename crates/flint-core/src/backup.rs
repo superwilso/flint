@@ -8,9 +8,12 @@
 //! newest one. [`restore`] puts one back, and takes a copy of the player as it is first, so a
 //! restore can itself be undone.
 //!
-//! What counts: every `cinder_*.conf` and `cinder_*.tsv` at the top of the drive, `.scrobbler.log`,
-//! and the `cinder_playlists`, `cinder_palettes` and `Art` folders. Logs, probe output and marker
-//! files are left out; the music is the library's.
+//! What counts: every `cinder_*.conf` and `cinder_*.tsv` at the top of the drive, the radio
+//! stations, the songs kept together, `.scrobbler.log`, and the `cinder_playlists`,
+//! `cinder_palettes`, `cinder_themes` and `Art` folders. Logs, probe output and marker files are
+//! left out; the music is the library's. So are `cinder_lastfm.txt`,
+//! `cinder_listenbrainz.txt` and `cinder_wifi.txt`: they hold sign-ins and network passwords, which
+//! do not belong in twenty copies on a PC.
 
 use std::fs;
 use std::io;
@@ -19,10 +22,13 @@ use std::path::{Path, PathBuf};
 pub const FOLDER: &str = "backups";
 /// How many copies are kept; the oldest go first.
 pub const KEEP: usize = 20;
-const DIRS: [&str; 3] = ["cinder_playlists", "cinder_palettes", "Art"];
+const DIRS: [&str; 4] = ["cinder_playlists", "cinder_palettes", "cinder_themes", "Art"];
+/// Files wanted by name: no pattern takes every `.txt`, because an account's sign-in is one.
+/// `glue5.conf` is Cinder v0.5's songs kept together.
+const FILES: [&str; 3] = [".scrobbler.log", "cinder_radio.txt", "glue5.conf"];
 
 fn wanted_file(name: &str) -> bool {
-    name == ".scrobbler.log" || (name.starts_with("cinder_") && (name.ends_with(".conf") || name.ends_with(".tsv")))
+    FILES.contains(&name) || (name.starts_with("cinder_") && (name.ends_with(".conf") || name.ends_with(".tsv")))
 }
 
 /// The player's own files on `drive`, as paths relative to it with `/`, sorted.
@@ -195,6 +201,12 @@ mod tests {
             (".scrobbler.log", "#AUDIOSCROBBLER/1.1"),
             ("cinder_playlists/Night Bus.m3u8", "#EXTM3U"),
             ("cinder_palettes/mine.palette", "p"),
+            ("cinder_themes/soft/theme.conf", "t"),
+            ("cinder_radio.txt", "http://a.example/live"),
+            ("glue5.conf", "e\t/a.flac\t/b.flac"),
+            ("cinder_lastfm.txt", "sign-in"),
+            ("cinder_listenbrainz.txt", "sign-in"),
+            ("cinder_wifi.txt", "password"),
             ("Art/covers/a.jpg", "jpg"),
             ("cinderhome.log", "log"),
             ("cinder_discovery.txt", "probe"),
@@ -211,8 +223,11 @@ mod tests {
                 "cinder_liked.conf",
                 "cinder_palettes/mine.palette",
                 "cinder_playlists/Night Bus.m3u8",
+                "cinder_radio.txt",
                 "cinder_settings.conf",
-                "cinder_stats.tsv"
+                "cinder_stats.tsv",
+                "cinder_themes/soft/theme.conf",
+                "glue5.conf"
             ]
         );
     }
@@ -251,6 +266,25 @@ mod tests {
         assert_eq!(fs::read_to_string(player.0.join("cinder_settings.conf")).unwrap(), "new=1\n", "left alone");
         assert_eq!(list(&data.0), ["2026-10-23 100001", "2026-10-23 110000"]);
         assert!(restore(&data.0, "nope", &player.0, "x").is_err());
+    }
+
+    #[test]
+    fn stations_themes_and_songs_kept_together_come_back() {
+        let player = Dir::new("own-player");
+        let data = Dir::new("own-data");
+        let own = ["cinder_radio.txt", "cinder_themes/soft/theme.conf", "glue5.conf"];
+        for rel in own {
+            put(&player.0, rel, "mine");
+        }
+        take(&player.0, &data.0, "2026-12-24 100000").unwrap();
+        put(&player.0, "cinder_radio.txt", "changed");
+        fs::remove_file(player.0.join("glue5.conf")).unwrap();
+        fs::remove_dir_all(player.0.join("cinder_themes")).unwrap();
+        let (_, n) = restore(&data.0, "2026-12-24 100000", &player.0, "2026-12-24 110000").unwrap();
+        assert_eq!(n, 3);
+        for rel in own {
+            assert_eq!(fs::read_to_string(path_of(&player.0, rel)).unwrap(), "mine", "{rel}");
+        }
     }
 
     #[test]

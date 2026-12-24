@@ -367,7 +367,11 @@ fn player(m: &Model, inner: i32, mut y: i32, bottom: i32, out: &mut Vec<Widget>)
         );
         y += 38;
         let (label, note) = match m.restore_pick.and_then(|i| m.player.backups.get(i)) {
-            None => ("Put back", "Choose a copy to put back its playlists, likes and settings.".to_string()),
+            None => (
+                "Put back",
+                "Choose a copy to put back its playlists, likes and settings. Accounts and Wi-Fi are not in it."
+                    .to_string(),
+            ),
             Some(name) if m.restore_armed => {
                 ("Click again to put it back", format!("Replaces the player's own files with the copy of {name}."))
             }

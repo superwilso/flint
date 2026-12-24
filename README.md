@@ -181,8 +181,10 @@ start (version, firmware, library size, system space), and **Copy a report** put
 of the player's logs on the clipboard, for an issue.
 
 **A copy on the PC.** Each time the window reads the player, it copies what the player keeps for
-itself (those three, the likes, the settings, the palettes and `.scrobbler.log`) into `backups` in
-Flint's data folder, unless nothing has changed since the last copy. The newest 20 are kept. After a
+itself (those three, the likes, the settings, the palettes and themes, the radio stations, the songs
+kept together and `.scrobbler.log`) into `backups` in Flint's data folder, unless nothing has changed
+since the last copy. The newest 20 are kept. Accounts and Wi-Fi networks are left out: their files
+hold sign-ins and passwords. After a
 reset or a format, `flint restore E:\` lists them and `flint restore E:\ "<name>" --apply` puts one
 back; it copies the player as it is first, so the restore can be undone. `flint backup E:\` takes a
 copy by hand.

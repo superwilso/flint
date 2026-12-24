@@ -48,7 +48,7 @@ pub fn in_file(path: &Path) -> io::Result<Option<Vec<u8>>> {
     let found = match ext.as_str() {
         "flac" => {
             let mut f = io::BufReader::new(fs::File::open(path)?);
-            match flac::read_layout(&mut f) {
+            match flac::read_some(&mut f, |kind| kind == 0 || kind == 2) {
                 Ok(layout) => layout.smfm().map(<[u8]>::to_vec),
                 Err(_) => None, // not a FLAC after all, or truncated: nothing to adopt
             }
@@ -337,15 +337,13 @@ pub fn adopt_all(
         if cache.fast_key(&label, size, mtime).is_some() {
             continue;
         }
-        let key = match crate::cache::content_key(path) {
-            Ok(Some(k)) => k,
-            _ => continue,
-        };
-        if cache.get(&key).is_some() {
+        // Known under another name (moved or retagged) without reading more than it has to.
+        if let Some(key) = cache.cached_key(path) {
             cache.alias(&key, &label, size, mtime);
             continue;
         }
         let Some(found) = in_file(path)? else { continue };
+        let Ok(Some(key)) = crate::cache::content_key(path) else { continue };
         let (small, _) = compact(&found);
         saved += (found.len() - small.len()) as u64;
         let bpm = smfmf::summarise(&small).ok().and_then(|s| s.bpm);

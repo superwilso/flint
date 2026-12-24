@@ -2,15 +2,47 @@
 
 ## Unreleased
 
+### The window
+
+- **A new layout.** Five places down the left side (Home, Library, Player, Look, Settings) replace
+  the eight tabs. Every command keeps its place.
+- **Home says what to do next**: one main button, a fill bar for the player and the card, and what
+  else is waiting (plays to send, playlists changed on the player).
+- **Cinder v0.5's colours**, light and dark, with orange kept for the one button that matters.
+- **Themes have their own page** (Look ▸ Themes) instead of a button inside Palettes, and Wi-Fi and
+  radio a tab of its own under Player.
+- **The keyboard works everywhere**: Tab and Shift+Tab move, Enter or Space presses.
+- **Folders, drives, limits and the Wi-Fi drive address** are set in one place, under Settings.
+- **A check's findings keep their own log**, on the Check page.
+- **The window fits the screen**: it opens no larger than the desktop's work area, and can be as
+  small as 900 × 580.
+- **In the browser** (Linux and macOS) the pages follow the same layout and colours, and have a
+  themes page.
+
+### Syncing by itself
+
+- **`flint watch`** copies new and changed music to a player you set up (`flint watch setup`) when
+  its drive appears, or on Windows when its Wi-Fi share answers. It only adds: removals, a first
+  copy, a very large change and a half-missing music folder wait for **Copy**. An interrupted copy
+  is finished next time. `status`, `stop`, `forget`, `--once`, and `autostart` for Windows. In the
+  window it is one switch, **Settings ▸ Sync by itself**. *Tested against a stand-in player, not
+  yet on a Walkman or on Windows.*
+- **One copy at a time.** A second Flint (window or command) asked to copy to the same drive now
+  says so instead of copying beside the first.
+- **`flint lint` reports more**: folders with no cover, the same song filed twice, playlist lines
+  naming no file, and tracks with no lyrics. Report only.
+- **Planning a copy is much faster with MP3s** that were never analysed: they are no longer read
+  whole, twice, every time. 1000 made-up tracks: 9.6 s before, under 0.1 s now.
+
 ### Offline listening pilot
 
 - **Moods and similar songs.** [Moods](docs/MOODS.md) analyses FLAC and MP3 recordings on the
   computer and writes a compact index for Cinder v0.5. **Set up** downloads the model once (35 MB,
   checked before it is used); FFmpeg reads the music, and nothing else needs installing: no
   Python. It reuses completed analysis after an interruption. Explore six moods, search, play a
-  track and find similar songs, then check matches and send to the player over USB. The Windows
-  Moods tab, the browser's Check page and `flint moods` offer the same. Music and existing tags
-  stay intact. **Settings ▸ Licences** and `flint licences` show the third-party licences.
+  track and find similar songs, then check matches and send to the player over USB. The window's
+  Library ▸ Moods, the browser's page of the same name and `flint moods` offer the same. Music and existing tags
+  stay intact. **Settings ▸ Appearance and about ▸ Licences** and `flint licences` show the third-party licences.
 
 ### On the player
 
@@ -20,7 +52,7 @@
 
 ### Palettes
 
-- **Shared themes.** Palettes ▸ Themes (and `flint themes`) lists the themes in
+- **Shared themes.** Look ▸ Themes (and `flint themes`) lists the themes in
   [cinder-themes](https://github.com/superwilso/cinder-themes) and installs one onto the player's
   `cinder_themes/`. Nothing is written until the name, the file names and the sizes check out, the
   files are downloaded into a temporary folder and renamed into place (a failed download leaves
@@ -41,7 +73,7 @@
   removed from it) and Sync names it. Over USB nothing changes. *Tested over Wi-Fi to a Cinder
   player with a 303-character path.*
 - **`--to` takes a Cinder player's Wi-Fi address** as its screen shows it,
-  `http://192.168.0.225:8081/a8ktd7rh(-sd)`: Flint syncs to the player's memory and, for `(-sd)`,
+  `http://192.168.1.50:8081/k3v9x2mq(-sd)`: Flint syncs to the player's memory and, for `(-sd)`,
   its SD card, with no drive letters to map first (Windows). In the window, paste it under
   Onto the player and press Use address. *The command was tested over Wi-Fi to a player; the
   window's field on the host.*

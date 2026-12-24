@@ -8,9 +8,14 @@
 //!
 //! The unit is the sync's album, the folder holding the music ([`crate::sync::album_of`]), so disc
 //! folders count with their album.
+//!
+//! [`library_check`] is the rest of what is worth knowing: covers and lyrics that are not there, a
+//! song filed twice, a playlist naming a file that is gone. It only reports.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
 
 use crate::sync::{album_of, SourceFile};
 
@@ -24,6 +29,14 @@ pub enum Finding {
     NoTags { file: String },
     /// A FLAC wider than 24 bits. The player's decoder stalls on one, so Cinder skips it.
     TooWide { file: String, bits: u8 },
+    /// No picture in the folder's first track and no cover image beside it.
+    NoCover { folder: String },
+    /// Tracks with no lyrics in their tags and no `.lrc` beside them.
+    NoLyrics { folder: String, files: usize, of: usize },
+    /// One artist, title, album and track number, in more than one file.
+    Duplicate { files: Vec<String> },
+    /// A playlist line that names no file.
+    MissingFile { playlist: String, line: String },
 }
 
 impl Finding {
@@ -45,6 +58,10 @@ impl Finding {
             Finding::TooWide { file, bits } => {
                 format!("{file}: {bits}-bit, which the player cannot play; Flint copies it as 24-bit when FFmpeg is installed")
             }
+            Finding::NoCover { folder } => format!("{folder}: no cover"),
+            Finding::NoLyrics { folder, files, of } => format!("{folder}: no lyrics for {files} of {of} track(s)"),
+            Finding::Duplicate { files } => format!("the same song {} times: {}", files.len(), files.join(", ")),
+            Finding::MissingFile { playlist, line } => format!("{playlist}: names a file that is not there: {line}"),
         }
     }
 }
@@ -57,7 +74,7 @@ fn is_music(rel: &str) -> bool {
 /// A FLAC's bits per sample, from its STREAMINFO.
 pub(crate) fn flac_bits(path: &Path) -> Option<u8> {
     let mut f = std::io::BufReader::new(std::fs::File::open(path).ok()?);
-    let layout = crate::flac::read_layout(&mut f).ok()?;
+    let layout = crate::flac::read_some(&mut f, |kind| kind == 0).ok()?;
     crate::lossless::stream_info(&layout.blocks.first()?.data).map(|i| i.bits)
 }
 
@@ -99,6 +116,98 @@ pub fn lint(library: &Path, source: &[SourceFile]) -> Vec<Finding> {
     out
 }
 
+/// Is there a picture Cinder would show for the folder holding `track`? One inside the track, or
+/// an image file beside it: `cover`, `folder` and the like, or the only one there.
+fn has_cover(track: &Path) -> bool {
+    let inside = match fs::File::open(track) {
+        Ok(f) => {
+            let mut f = io::BufReader::new(f);
+            if track.extension().is_some_and(|e| e.eq_ignore_ascii_case("flac")) {
+                crate::flac::read_some(&mut f, |_| false).is_ok_and(|l| l.blocks.iter().any(|b| b.kind == 6))
+            } else {
+                crate::id3::read_tag(&mut f).ok().flatten().is_some_and(|t| t.frames.iter().any(|f| &f.id == b"APIC"))
+            }
+        }
+        Err(_) => false,
+    };
+    inside || {
+        let images: Vec<String> = track
+            .parent()
+            .and_then(|d| fs::read_dir(d).ok())
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+                let (stem, ext) = name.rsplit_once('.')?;
+                matches!(ext, "jpg" | "jpeg" | "png").then(|| stem.to_string())
+            })
+            .collect();
+        let named = ["cover", "folder", "front", "album", "albumart", "albumartsmall"];
+        images.len() == 1 || images.iter().any(|i| named.contains(&i.as_str()))
+    }
+}
+
+/// Covers, lyrics, songs filed twice, and playlist lines naming nothing. `playlists` is the folder
+/// a sync takes them from.
+pub fn library_check(library: &Path, source: &[SourceFile], playlists: Option<&Path>) -> io::Result<Vec<Finding>> {
+    let full = |rel: &str| library.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
+    // By the folder the tracks are in, not the album: that is where the player looks for a cover.
+    let mut folders: BTreeMap<&str, Vec<&SourceFile>> = BTreeMap::new();
+    for f in source.iter().filter(|f| is_music(&f.rel)) {
+        folders.entry(f.rel.rsplit_once('/').map_or("", |(d, _)| d)).or_default().push(f);
+    }
+    let mut covers = Vec::new();
+    let mut lyrics = Vec::new();
+    let mut songs: BTreeMap<[String; 4], Vec<String>> = BTreeMap::new();
+    for (folder, files) in folders {
+        let folder = if folder.is_empty() { "(the music folder itself)" } else { folder };
+        if !has_cover(&full(&files[0].rel)) {
+            covers.push(Finding::NoCover { folder: folder.to_string() });
+        }
+        let mut without = 0;
+        for f in &files {
+            let path = full(&f.rel);
+            let tags = crate::tags::read(&path);
+            let in_tags = tags.as_ref().is_some_and(|t| t.lyrics != crate::tags::Lyrics::None);
+            without += usize::from(!in_tags && !path.with_extension("lrc").is_file());
+            if let Some(t) = tags {
+                let track = t.track.split('/').next().unwrap_or("").trim().to_string();
+                let key = [t.artist, t.title, t.album].map(|s| s.trim().to_lowercase());
+                let [artist, title, album] = key;
+                songs.entry([artist, title, album, track]).or_default().push(f.rel.clone());
+            }
+        }
+        if without > 0 {
+            lyrics.push(Finding::NoLyrics { folder: folder.to_string(), files: without, of: files.len() });
+        }
+    }
+    let mut out = covers;
+    out.extend(songs.into_values().filter(|f| f.len() > 1).map(|files| Finding::Duplicate { files }));
+    if let Some(dir) = playlists {
+        let mut lists: Vec<PathBuf> =
+            fs::read_dir(dir)?.collect::<io::Result<Vec<_>>>()?.iter().map(|e| e.path()).collect();
+        lists.sort();
+        for list in lists {
+            let extension = list.extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
+            if !extension.is_some_and(|e| ["m3u", "m3u8", "mbp"].contains(&e.as_str())) {
+                continue;
+            }
+            let playlist = list.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            for line in crate::sync::playlist_lines(&list)? {
+                // A stream is not a file. A relative line is beside the playlist, or, as the sync
+                // also reads it, in the library.
+                let there = line.contains("://") || dir.join(&line).is_file() || library.join(&line).is_file();
+                if !there {
+                    out.push(Finding::MissingFile { playlist: playlist.clone(), line });
+                }
+            }
+        }
+    }
+    out.extend(lyrics);
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,6 +231,55 @@ mod tests {
         b.extend_from_slice(&(vc.len() as u32).to_be_bytes()[1..]);
         b.extend_from_slice(&vc);
         b
+    }
+
+    #[test]
+    fn covers_lyrics_duplicates_and_broken_playlists_are_reported() {
+        let d = std::env::temp_dir().join(format!("flint-check-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let lists = d.join("lists");
+        fs::create_dir_all(&lists).unwrap();
+        let song = |title: &str, track: &str, extra: (&str, &str)| {
+            flac(&[("ARTIST", "Blur"), ("TITLE", title), ("ALBUM", "Parklife"), ("TRACKNUMBER", track), extra])
+        };
+        let mut source = Vec::new();
+        let mut put = |rel: &str, bytes: Vec<u8>| {
+            let p = d.join("lib").join(rel);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, bytes).unwrap();
+            source.push(SourceFile { rel: rel.to_string(), size: 1, mtime: 1 });
+        };
+        // Covered by a named image; lyrics in a tag and in an .lrc.
+        put("Good/01.flac", song("A", "1", ("LYRICS", "la")));
+        put("Good/02.flac", song("B", "2", ("GENRE", "x")));
+        put("Good/02.lrc", b"[00:01]la".to_vec());
+        put("Good/Cover.jpg", b"x".to_vec());
+        // Two scans and no front among them: no cover. The same song as Good's first.
+        put("Bare/01.flac", song("a", "1", ("GENRE", "x")));
+        put("Bare/back.jpg", b"x".to_vec());
+        put("Bare/disc.jpg", b"x".to_vec());
+        // A picture inside the file.
+        let mut inside = song("C", "3", ("LYRICS", "la"));
+        inside[42] &= 0x7f; // VORBIS_COMMENT is no longer the last block
+        inside.extend_from_slice(&[0x80 | 6, 0, 0, 1, 0]);
+        put("Inside/01.flac", inside);
+        fs::write(
+            lists.join("mix.m3u8"),
+            "#EXTM3U\n../lib/Good/01.flac\nBare/01.flac\nGood/gone.flac\nhttp://radio.example/x.mp3\n",
+        )
+        .unwrap();
+        let got = library_check(&d.join("lib"), &source, Some(&lists)).unwrap();
+        let lines: Vec<String> = got.iter().map(Finding::line).collect();
+        fs::remove_dir_all(&d).unwrap();
+        assert_eq!(
+            lines,
+            vec![
+                "Bare: no cover",
+                "the same song 2 times: Bare/01.flac, Good/01.flac",
+                "mix.m3u8: names a file that is not there: Good/gone.flac",
+                "Bare: no lyrics for 1 of 1 track(s)",
+            ]
+        );
     }
 
     #[test]

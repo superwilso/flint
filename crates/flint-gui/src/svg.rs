@@ -170,7 +170,7 @@ mod tests {
         let mut m = shown();
         m.planned = true; // so the primary buttons are live and the accent is used
         let out = render(&m, W, H, &t);
-        for (name, c) in [("band", t.band), ("accent", t.accent), ("log", t.log_bg), ("bg", t.bg)] {
+        for (name, c) in [("rail", t.rail), ("accent", t.accent), ("log", t.log_bg), ("bg", t.bg)] {
             assert!(out.contains(&hex(c)), "{name} ({}) never painted", hex(c));
         }
     }

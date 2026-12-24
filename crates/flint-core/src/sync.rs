@@ -705,23 +705,13 @@ pub fn read_playlists(dir: &Path, library: &Path) -> io::Result<BTreeMap<String,
         if !mbp && !has_ext(&name, &PLAYLIST_EXT) {
             continue;
         }
-        let bytes = fs::read(entry.path()).map_err(|e| io::Error::new(e.kind(), format!("{name}: {e}")))?;
-        let lines: Vec<String> = if mbp {
-            mbp_tracks(&bytes)
-        } else {
-            let text = String::from_utf8(bytes).unwrap_or_else(|e| cp1252(e.as_bytes()));
-            text.lines().map(|l| l.trim().trim_matches('"').to_string()).collect()
-        };
+        let lines = playlist_lines(&entry.path()).map_err(|e| io::Error::new(e.kind(), format!("{name}: {e}")))?;
         let name = if mbp { format!("{}.m3u8", &name[..name.len() - 4]) } else { name };
         if mbp && out.contains_key(&name) {
             continue;
         }
         let mut tracks = Vec::new();
         for line in &lines {
-            let line = line.as_str();
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
             let candidate = Path::new(line);
             let full = if candidate.is_absolute() {
                 candidate.to_path_buf()
@@ -738,6 +728,21 @@ pub fn read_playlists(dir: &Path, library: &Path) -> io::Result<BTreeMap<String,
         }
     }
     Ok(out)
+}
+
+/// The paths a playlist file names, as written: comments and blank lines left out.
+pub(crate) fn playlist_lines(path: &Path) -> io::Result<Vec<String>> {
+    let bytes = fs::read(path)?;
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    Ok(if has_ext(&name, &["mbp"]) {
+        mbp_tracks(&bytes)
+    } else {
+        let text = String::from_utf8(bytes).unwrap_or_else(|e| cp1252(e.as_bytes()));
+        text.lines()
+            .map(|l| l.trim().trim_matches('"').to_string())
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .collect()
+    })
 }
 
 /// The folder on a volume that a sync mirrors into, and sweeps.
@@ -1039,8 +1044,8 @@ fn cp1252(bytes: &[u8]) -> String {
 }
 
 /// The address a Cinder player shows under Wi-Fi ▸ Options ▸ Share the drive,
-/// `http://192.168.0.225:8081/a8ktd7rh(-sd)`, as the folders Windows reaches it at with no drive
-/// letter mapped: `\\192.168.0.225@8081\a8ktd7rh`, and for `(-sd)` the SD card's `…-sd` too.
+/// `http://192.168.1.50:8081/k3v9x2mq(-sd)`, as the folders Windows reaches it at with no drive
+/// letter mapped: `\\192.168.1.50@8081\k3v9x2mq`, and for `(-sd)` the SD card's `…-sd` too.
 /// Anything that is not an `http://` address is one folder, as given.
 pub fn player_shares(arg: &str) -> Result<Vec<PathBuf>, String> {
     let Some(unc) = share_folders(arg) else { return Ok(vec![arg.into()]) };
@@ -1067,8 +1072,8 @@ mod tests {
     #[test]
     fn a_players_wifi_address_is_its_share_folders() {
         assert_eq!(
-            super::share_folders("http://192.168.0.225:8081/a8ktd7rh(-sd)").unwrap(),
-            [r"\\192.168.0.225@8081\a8ktd7rh", r"\\192.168.0.225@8081\a8ktd7rh-sd"]
+            super::share_folders("http://192.168.1.50:8081/k3v9x2mq(-sd)").unwrap(),
+            [r"\\192.168.1.50@8081\k3v9x2mq", r"\\192.168.1.50@8081\k3v9x2mq-sd"]
         );
         assert_eq!(super::share_folders("http://10.0.0.5:8081/abc/").unwrap(), [r"\\10.0.0.5@8081\abc"]);
         assert_eq!(super::share_folders("E:/"), None);

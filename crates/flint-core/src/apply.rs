@@ -39,7 +39,7 @@ pub struct Outcome {
     pub stopped: bool,
 }
 
-fn device_path(root: &Path, rel: &str) -> PathBuf {
+pub(crate) fn device_path(root: &Path, rel: &str) -> PathBuf {
     rel.split('/').fold(root.to_path_buf(), |p, part| p.join(part))
 }
 
@@ -197,6 +197,11 @@ pub fn apply(
     stop: impl Fn() -> bool,
     mut on_event: impl FnMut(&Event),
 ) -> io::Result<Outcome> {
+    // One copy to a drive at a time, across every Flint on this PC ([`crate::lock`]).
+    let one = if dry_run { None } else { Some(crate::lock::drives(volumes.iter().map(|v| v.root.as_path()))?) };
+    if let Some(one) = &one {
+        one.touch();
+    }
     let mut out = Outcome::default();
 
     // The sweep first: removals free space for the copies.

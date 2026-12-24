@@ -1,74 +1,77 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="920" height="760" viewBox="0 0 920 760" font-kerning="normal">
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="700" viewBox="0 0 1060 700" font-kerning="normal">
 <!-- Written by `flint gui-preview`. Every rectangle and colour here is what the Windows window paints; the glyphs are whatever your viewer substitutes for Segoe UI. -->
-<rect x="0" y="0" width="920" height="760" fill="#f2f3f6"/>
-<rect x="0" y="0" width="920" height="64" fill="#1a1818"/>
-<rect x="0" y="61" width="920" height="3" fill="#e0551b"/>
-<text x="22" y="23" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="20" font-weight="600" fill="#f2efec" text-anchor="start" dominant-baseline="central">Flint</text>
-<text x="22" y="45" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#8e8884" text-anchor="start" dominant-baseline="central">Player · E:\ and F:\</text>
-<text x="266" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#cfcbc7" text-anchor="middle" dominant-baseline="central">Sync</text>
-<text x="362" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#cfcbc7" text-anchor="middle" dominant-baseline="central">On the player</text>
-<rect x="433" y="15" width="76" height="34" rx="5" fill="#f2f3f6"/>
-<text x="447" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#191a1e" text-anchor="start" dominant-baseline="central">Check</text>
-<text x="489" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">5</text>
-<text x="544" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#cfcbc7" text-anchor="middle" dominant-baseline="central">SensMe</text>
-<text x="647" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#cfcbc7" text-anchor="middle" dominant-baseline="central">Likes &amp; plays</text>
-<text x="767" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#cfcbc7" text-anchor="middle" dominant-baseline="central">Palettes</text>
-<text x="859" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#cfcbc7" text-anchor="middle" dominant-baseline="central">Settings</text>
-<text x="22" y="97" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#3a3b44" text-anchor="start" dominant-baseline="central">Check</text>
-<text x="22" y="119" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Looks inside every FLAC for audio that is not the lossless it claims to be, and reads the tags for albums that would show split or out of o…</text>
-<rect x="22.5" y="138.5" width="123" height="29" rx="5" fill="none" stroke="#d3d4dc" stroke-width="1"/>
-<text x="84" y="153" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#191a1e" text-anchor="middle" dominant-baseline="central">Check again</text>
-<text x="160" y="153" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Checked 3,184 FLACs. Files already checked are not decoded again.</text>
-<text x="22" y="192" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">LOSSY</text>
-<text x="169" y="192" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">SUSPECT</text>
-<text x="316" y="192" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">UPSAMPLED</text>
-<text x="463" y="192" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">PADDED</text>
-<text x="610" y="192" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">DAMAGED</text>
-<text x="757" y="192" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">OK</text>
-<rect x="22.5" y="202.5" width="136" height="63" rx="8" fill="#ffffff" stroke="#e3e4ea" stroke-width="1"/>
-<text x="34" y="224" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="22" font-weight="600" fill="#b32e14" text-anchor="start" dominant-baseline="central">1</text>
-<text x="34" y="248" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">a lossy source inside</text>
-<rect x="169.5" y="202.5" width="136" height="63" rx="8" fill="#ffffff" stroke="#e3e4ea" stroke-width="1"/>
-<text x="181" y="224" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="22" font-weight="600" fill="#b36b00" text-anchor="start" dominant-baseline="central">1</text>
-<text x="181" y="248" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">looks lossy, unsure</text>
-<rect x="316.5" y="202.5" width="136" height="63" rx="8" fill="#ffffff" stroke="#e3e4ea" stroke-width="1"/>
-<text x="328" y="224" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="22" font-weight="600" fill="#b36b00" text-anchor="start" dominant-baseline="central">1</text>
-<text x="328" y="248" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">resampled from lower</text>
-<rect x="463.5" y="202.5" width="136" height="63" rx="8" fill="#ffffff" stroke="#e3e4ea" stroke-width="1"/>
-<text x="475" y="224" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="22" font-weight="600" fill="#b36b00" text-anchor="start" dominant-baseline="central">1</text>
-<text x="475" y="248" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">fewer bits than declared</text>
-<rect x="610.5" y="202.5" width="136" height="63" rx="8" fill="#ffffff" stroke="#e3e4ea" stroke-width="1"/>
-<text x="622" y="224" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="22" font-weight="600" fill="#b32e14" text-anchor="start" dominant-baseline="central">1</text>
-<text x="622" y="248" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">will not decode cleanly</text>
-<rect x="757.5" y="202.5" width="136" height="63" rx="8" fill="#ffffff" stroke="#e3e4ea" stroke-width="1"/>
-<text x="769" y="224" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="22" font-weight="600" fill="#2e7d4f" text-anchor="start" dominant-baseline="central">3,179</text>
-<text x="769" y="248" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">real lossless</text>
-<rect x="22.5" y="280.5" width="359" height="29" rx="5" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="32" y="295" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#9a9ca6" text-anchor="start" dominant-baseline="central">Filter by file, folder or reason</text>
-<text x="396" y="295" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Click a count above to see only that verdict.</text>
-<rect x="22.5" y="320.5" width="875" height="29" rx="8" fill="#ffffff" stroke="#e3e4ea" stroke-width="1"/>
-<text x="34" y="335" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Verdict</text>
-<text x="144" y="335" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">File</text>
-<text x="544" y="335" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Why</text>
-<rect x="22" y="354" width="876" height="1" fill="#dfdfe6"/>
-<text x="34" y="369" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#b32e14" text-anchor="start" dominant-baseline="central">LOSSY</text>
-<text x="144" y="369" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#191a1e" text-anchor="start" dominant-baseline="central">Burial/Untrue/02 Archangel.flac</text>
-<text x="544" y="369" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#5f6069" text-anchor="start" dominant-baseline="central">content stops dead at 16.0 kHz, like a lossy en…</text>
-<rect x="22" y="380" width="876" height="1" fill="#dfdfe6"/>
-<text x="34" y="395" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#b36b00" text-anchor="start" dominant-baseline="central">UPSAMPLED</text>
-<text x="144" y="395" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#191a1e" text-anchor="start" dominant-baseline="central">Nick Drake/Pink Moon/01 Pink Moon.flac</text>
-<text x="544" y="395" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#5f6069" text-anchor="start" dominant-baseline="central">nothing real above 22.1 kHz: resampled from a l…</text>
-<rect x="22" y="406" width="876" height="1" fill="#dfdfe6"/>
-<text x="34" y="421" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#b36b00" text-anchor="start" dominant-baseline="central">SUSPECT</text>
-<text x="144" y="421" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#191a1e" text-anchor="start" dominant-baseline="central">Radiohead/Kid A/04 How to Disappear Completely.flac</text>
-<text x="544" y="421" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#5f6069" text-anchor="start" dominant-baseline="central">content stops at 19.6 kHz: a high-bitrate lossy…</text>
-<rect x="22" y="432" width="876" height="1" fill="#dfdfe6"/>
-<text x="34" y="447" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#b36b00" text-anchor="start" dominant-baseline="central">PADDED</text>
-<text x="144" y="447" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#191a1e" text-anchor="start" dominant-baseline="central">Benjamin Francis Leftwich/After the Rain/07 Shine.f…</text>
-<text x="544" y="447" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#5f6069" text-anchor="start" dominant-baseline="central">24-bit file holding 16-bit samples</text>
-<rect x="22" y="458" width="876" height="1" fill="#dfdfe6"/>
-<text x="34" y="473" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#b32e14" text-anchor="start" dominant-baseline="central">DAMAGED</text>
-<text x="144" y="473" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#191a1e" text-anchor="start" dominant-baseline="central">Four Tet/Three/06 Skater.flac</text>
-<text x="544" y="473" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#5f6069" text-anchor="start" dominant-baseline="central">FFmpeg reported 3 error line(s) decoding it</text>
-<text x="22" y="728" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#5f6069" text-anchor="start" dominant-baseline="central">Checked 3,184 FLACs; 5 are worth a closer look.</text>
+<rect x="0" y="0" width="1060" height="700" fill="#f6f3ee"/>
+<rect x="0" y="0" width="184" height="700" fill="#ece8e1"/>
+<text x="22" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="22" font-weight="600" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Flint</text>
+<text x="22" y="57" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Player E:\</text>
+<text x="22" y="75" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Card F:\</text>
+<text x="22" y="118" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#5b564e" text-anchor="start" dominant-baseline="central">Home</text>
+<rect x="10" y="144" width="164" height="40" rx="8" fill="#dbd5c9"/>
+<text x="22" y="164" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Library</text>
+<text x="22" y="210" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#5b564e" text-anchor="start" dominant-baseline="central">Player</text>
+<text x="22" y="256" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#5b564e" text-anchor="start" dominant-baseline="central">Look</text>
+<text x="22" y="302" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#5b564e" text-anchor="start" dominant-baseline="central">Settings</text>
+<text x="22" y="677" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Version 0.2.4</text>
+<text x="208" y="35" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="26" font-weight="600" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Library</text>
+<text x="251" y="78" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#1c1a17" text-anchor="middle" dominant-baseline="central">Check  5</text>
+<rect x="222" y="96" width="59" height="2" fill="#1c1a17"/>
+<text x="329" y="78" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#5b564e" text-anchor="middle" dominant-baseline="central">Moods</text>
+<text x="438" y="78" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#5b564e" text-anchor="middle" dominant-baseline="central">Lyrics and SensMe</text>
+<rect x="208" y="97" width="828" height="1" fill="#e2ddd3"/>
+<text x="208" y="121" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Finds FLACs that are not the lossless audio they claim to be, and tags that would look wrong on the player. Changes</text>
+<text x="208" y="141" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">nothing.</text>
+<rect x="208" y="160" width="111" height="30" rx="8" fill="#e4dfd5"/>
+<text x="263" y="175" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#1c1a17" text-anchor="middle" dominant-baseline="central">Check again</text>
+<text x="333" y="177" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Checked 3,184 FLACs. Files already checked are not decoded again.</text>
+<rect x="208" y="206" width="269" height="58" rx="10" fill="#ffffff"/>
+<text x="222" y="226" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="22" font-weight="600" fill="#b32e14" text-anchor="start" dominant-baseline="central">1</text>
+<text x="246" y="226" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Lossy</text>
+<text x="222" y="251" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">a lossy source inside</text>
+<rect x="487" y="206" width="269" height="58" rx="10" fill="#ffffff"/>
+<text x="501" y="226" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="22" font-weight="600" fill="#8a5200" text-anchor="start" dominant-baseline="central">1</text>
+<text x="525" y="226" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Suspect</text>
+<text x="501" y="251" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">looks lossy, unsure</text>
+<rect x="766" y="206" width="269" height="58" rx="10" fill="#ffffff"/>
+<text x="780" y="226" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="22" font-weight="600" fill="#8a5200" text-anchor="start" dominant-baseline="central">1</text>
+<text x="804" y="226" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Upsampled</text>
+<text x="780" y="251" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">resampled from lower</text>
+<rect x="208" y="272" width="269" height="58" rx="10" fill="#ffffff"/>
+<text x="222" y="292" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="22" font-weight="600" fill="#8a5200" text-anchor="start" dominant-baseline="central">1</text>
+<text x="246" y="292" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Padded</text>
+<text x="222" y="317" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">fewer bits than declared</text>
+<rect x="487" y="272" width="269" height="58" rx="10" fill="#ffffff"/>
+<text x="501" y="292" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="22" font-weight="600" fill="#b32e14" text-anchor="start" dominant-baseline="central">1</text>
+<text x="525" y="292" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Damaged</text>
+<text x="501" y="317" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">will not decode cleanly</text>
+<rect x="766" y="272" width="269" height="58" rx="10" fill="#ffffff"/>
+<text x="780" y="292" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="22" font-weight="600" fill="#22683f" text-anchor="start" dominant-baseline="central">3,179</text>
+<text x="850" y="292" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Fine</text>
+<text x="780" y="317" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">real lossless</text>
+<rect x="208.5" y="344.5" width="359" height="29" rx="8" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="218" y="359" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#6e685f" text-anchor="start" dominant-baseline="central">Filter by file, folder or reason</text>
+<text x="582" y="361" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Press a card to see one verdict.</text>
+<text x="212" y="399" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Verdict</text>
+<text x="322" y="399" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">File</text>
+<text x="681" y="399" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Why</text>
+<rect x="208" y="414" width="828" height="1" fill="#e2ddd3"/>
+<text x="212" y="430" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#b32e14" text-anchor="start" dominant-baseline="central">Lossy</text>
+<text x="322" y="430" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Burial/Untrue/02 Archangel.flac</text>
+<text x="681" y="430" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#5b564e" text-anchor="start" dominant-baseline="central">content stops dead at 16.0 kHz, like a lossy e…</text>
+<rect x="208" y="444" width="828" height="1" fill="#e2ddd3"/>
+<text x="212" y="460" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#8a5200" text-anchor="start" dominant-baseline="central">Upsampled</text>
+<text x="322" y="460" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Nick Drake/Pink Moon/01 Pink Moon.flac</text>
+<text x="681" y="460" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#5b564e" text-anchor="start" dominant-baseline="central">nothing real above 22.1 kHz: resampled from a …</text>
+<rect x="208" y="474" width="828" height="1" fill="#e2ddd3"/>
+<text x="212" y="490" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#8a5200" text-anchor="start" dominant-baseline="central">Suspect</text>
+<text x="322" y="490" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Radiohead/Kid A/04 How to Disappear Completely…</text>
+<text x="681" y="490" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#5b564e" text-anchor="start" dominant-baseline="central">content stops at 19.6 kHz: a high-bitrate loss…</text>
+<rect x="208" y="504" width="828" height="1" fill="#e2ddd3"/>
+<text x="212" y="520" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#8a5200" text-anchor="start" dominant-baseline="central">Padded</text>
+<text x="322" y="520" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Benjamin Francis Leftwich/After the Rain/07 Sh…</text>
+<text x="681" y="520" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#5b564e" text-anchor="start" dominant-baseline="central">24-bit file holding 16-bit samples</text>
+<rect x="208" y="534" width="828" height="1" fill="#e2ddd3"/>
+<text x="212" y="550" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#b32e14" text-anchor="start" dominant-baseline="central">Damaged</text>
+<text x="322" y="550" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Four Tet/Three/06 Skater.flac</text>
+<text x="681" y="550" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#5b564e" text-anchor="start" dominant-baseline="central">FFmpeg reported 3 error line(s) decoding it</text>
+<text x="208" y="668" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#5b564e" text-anchor="start" dominant-baseline="central">Checked 3,184 FLACs; 5 are worth a closer look.</text>
 </svg>

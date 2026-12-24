@@ -26,8 +26,12 @@
 //! on a machine that has never seen Windows, and can be rendered to an SVG that is exactly what the
 //! window will paint.
 
+pub mod auto;
+mod colors;
+mod focus;
 pub mod job;
 pub mod moods;
+mod nav;
 pub mod pages;
 pub mod paint;
 pub mod prefs;
@@ -37,17 +41,20 @@ pub mod themes;
 #[cfg(windows)]
 pub mod win32;
 
+pub use auto::Auto;
+pub use focus::{focus_order, step, target};
+pub use nav::{text_w, Place, Tab, RAIL_W};
 use std::path::PathBuf;
 
 /// Logical window size. Physical pixels are this times the DPI scale, which the platform layer
 /// applies; nothing above it thinks about DPI.
-pub const W: i32 = 920;
-pub const H: i32 = 760;
+pub const W: i32 = 1060;
+pub const H: i32 = 700;
 
 /// The smallest the window may get. Below this the log pane stops being a log and the paths stop
 /// being readable, so the platform layer refuses rather than reflowing into nonsense.
-pub const MIN_W: i32 = 780;
-pub const MIN_H: i32 = 620;
+pub const MIN_W: i32 = 900;
+pub const MIN_H: i32 = 580;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Rect {
@@ -130,6 +137,12 @@ pub enum Id {
     Stop,
     /// Show a page.
     Tab(Tab),
+    /// The rail: go to a place, on the page of it last shown.
+    Place(Place),
+    /// The rail ▸ "Working on": go to the page of the job running elsewhere.
+    ShowJob,
+    /// Sync by itself when the Walkman is plugged in. Only drawn when [`Model::auto`] is there.
+    ToggleAuto,
     /// Settings ▸ Theme.
     Theme(ThemePref),
     /// Read what is on the player: albums and who put them there, plays, likes, palettes.
@@ -198,10 +211,6 @@ pub enum Id {
     /// Palettes ▸ the shared palettes ▸ put this one (an index into `Shop::items`) in the folder,
     /// and on the player when its internal memory is chosen.
     InstallShared(usize),
-    /// Palettes ▸ show the shared themes.
-    OpenThemes,
-    /// Palettes ▸ the shared themes ▸ back to the palettes.
-    CloseThemes,
     /// Palettes ▸ the shared themes ▸ read the list again.
     FetchThemes,
     /// Palettes ▸ the shared themes ▸ put this one (an index into `Themes::items`) on the player.
@@ -220,9 +229,6 @@ pub enum Id {
     RemoveStation(usize),
     /// …save the ListenBrainz token typed in, or take it off the player when the field is empty.
     SaveListenBrainz,
-    /// On the player ▸ the albums and plays (`false`), or Wi-Fi and radio (`true`), which reads
-    /// the player's files for it as it opens.
-    PlayerView(bool),
 }
 
 /// A change On the player ▸ Wi-Fi and radio asks `flint_core::player_net` for.
@@ -283,7 +289,7 @@ impl Field {
             Field::StationName => "Station name",
             Field::StationUrl => "Stream address, https://…",
             Field::ListenBrainz => "Token from listenbrainz.org/settings",
-            Field::PlayerAddress => "Or over Wi-Fi: the address the player shows, http://…",
+            Field::PlayerAddress => "http://… from the player",
         }
     }
 
@@ -300,27 +306,6 @@ impl Field {
         }
     }
 
-    /// Where Tab goes from here.
-    fn next(self, own_accent: bool) -> Field {
-        let colours = if own_accent { 18 } else { 12 };
-        match self {
-            Field::ApiKey => Field::ApiSecret,
-            Field::ApiSecret => Field::ApiKey,
-            Field::CheckFilter => Field::CheckFilter,
-            Field::ShopSearch => Field::ShopSearch,
-            Field::Budget(i) => Field::Budget(1 - i),
-            Field::PaletteName => Field::Colour(0),
-            Field::Colour(i) if (i as usize) + 1 < colours => Field::Colour(i + 1),
-            Field::Colour(_) => Field::PaletteName,
-            Field::WifiName => Field::WifiPassword,
-            Field::WifiPassword => Field::WifiName,
-            Field::StationName => Field::StationUrl,
-            Field::StationUrl => Field::StationName,
-            Field::ListenBrainz => Field::ListenBrainz,
-            Field::PlayerAddress => Field::PlayerAddress,
-        }
-    }
-
     /// Longer than any real key, filter or path fragment; a paste of a whole document stops here.
     pub const MAX: usize = 200;
 }
@@ -333,7 +318,6 @@ pub enum Key {
     /// Ctrl+Backspace: empty the field.
     Clear,
     Enter,
-    Tab,
     Escape,
 }
 
@@ -386,44 +370,6 @@ pub struct LikesPlan {
 impl LikesPlan {
     pub fn changes(&self) -> usize {
         self.device_add + self.device_remove + self.lastfm_love + self.lastfm_unlove
-    }
-}
-
-/// The window's pages, in the order the tabs are drawn — the same order in every page, so a tab
-/// never moves under the pointer.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Tab {
-    #[default]
-    Sync,
-    Player,
-    Check,
-    SensMe,
-    Moods,
-    Likes,
-    Palettes,
-    Settings,
-}
-
-impl Tab {
-    /// Its place in [`Tab::ALL`].
-    pub fn index(self) -> usize {
-        Tab::ALL.iter().position(|t| *t == self).unwrap_or(0)
-    }
-
-    pub const ALL: [Tab; 8] =
-        [Tab::Sync, Tab::Player, Tab::Check, Tab::SensMe, Tab::Moods, Tab::Likes, Tab::Palettes, Tab::Settings];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Tab::Sync => "Sync",
-            Tab::Player => "On the player",
-            Tab::Check => "Check",
-            Tab::SensMe => "SensMe",
-            Tab::Moods => "Moods",
-            Tab::Likes => "Likes & plays",
-            Tab::Palettes => "Palettes",
-            Tab::Settings => "Settings",
-        }
     }
 }
 
@@ -603,6 +549,8 @@ pub enum Job {
     SeedStats,
     /// On the player ▸ Wi-Fi and radio: one change, `Model::net_edit`.
     PlayerNet,
+    /// Settings ▸ Sync by itself, on or off ([`auto`]).
+    Auto,
 }
 
 /// Something a job needs to itself while it runs. Two jobs that need the same one cannot run at
@@ -633,7 +581,7 @@ pub enum Hold {
 
 impl Job {
     /// Every job, in the order `code` numbers them.
-    pub const ALL: [Job; 33] = [
+    pub const ALL: [Job; 34] = [
         Job::Plan,
         Job::Apply,
         Job::Scan,
@@ -659,6 +607,7 @@ impl Job {
         Job::Restore,
         Job::SeedStats,
         Job::PlayerNet,
+        Job::Auto,
         Job::Mood(moods::Task::Analyse),
         Job::Mood(moods::Task::Rebuild),
         Job::Mood(moods::Task::Explore),
@@ -707,6 +656,7 @@ impl Job {
             Job::LastfmKey | Job::LastfmSignIn | Job::LastfmSignOut => &[Hold::Lastfm],
             Job::Scrobble | Job::CompareLikes | Job::SyncLikes => &[Hold::Lastfm, Hold::Player],
             Job::Lyrics => &[Hold::Lyrics],
+            Job::Auto => &[],
         }
     }
 
@@ -744,23 +694,25 @@ impl Job {
         )
     }
 
-    /// The pages whose footer shows this job's bar and its Stop.
+    /// The pages whose footer shows this job's bar and its Stop. The first is where the rail's
+    /// "Working on" goes.
     pub fn pages(self) -> &'static [Tab] {
         match self {
             Job::Mood(_) => &[Tab::Moods],
             Job::Plan | Job::Apply => &[Tab::Sync],
             Job::Scan | Job::Import | Job::Lyrics => &[Tab::SensMe],
             Job::Check => &[Tab::Check],
-            Job::ReadPlayer => &[Tab::Player, Tab::Likes],
-            Job::PullPlaylists | Job::Restore | Job::PlayerNet => &[Tab::Player],
+            Job::ReadPlayer => &[Tab::Player, Tab::Likes, Tab::Backup],
+            Job::PullPlaylists | Job::Restore => &[Tab::Backup],
+            Job::PlayerNet => &[Tab::Wifi],
+            Job::Auto => &[Tab::Setup],
             Job::CheckPalettes
             | Job::SendPalettes
             | Job::SavePalette
             | Job::FetchPalettes
             | Job::FetchShop
-            | Job::InstallShared
-            | Job::FetchThemes
-            | Job::InstallTheme => &[Tab::Palettes],
+            | Job::InstallShared => &[Tab::Palettes],
+            Job::FetchThemes | Job::InstallTheme => &[Tab::Themes],
             Job::LastfmKey | Job::LastfmSignIn | Job::LastfmSignOut => &[Tab::Settings],
             Job::Scrobble | Job::CompareLikes | Job::SyncLikes | Job::SeedStats => &[Tab::Likes],
         }
@@ -778,6 +730,7 @@ impl Job {
             Job::Restore => "putting a backup back",
             Job::SeedStats => "filling in play counts",
             Job::PlayerNet => "changing the player's Wi-Fi and radio",
+            Job::Auto => "setting up syncing by itself",
             Job::Check => "checking the FLACs",
             Job::ReadPlayer => "reading the player",
             Job::PullPlaylists => "taking playlists back",
@@ -802,6 +755,7 @@ impl Job {
     pub fn pane(self) -> Pane {
         match self {
             Job::Mood(_) => Pane::Moods,
+            Job::Check => Pane::Check,
             Job::Scan | Job::Import | Job::Lyrics => Pane::SensMe,
             Job::LastfmKey
             | Job::LastfmSignIn
@@ -822,6 +776,7 @@ pub enum Pane {
     Sync,
     SensMe,
     Moods,
+    Check,
     Lastfm,
 }
 
@@ -1013,6 +968,8 @@ pub struct Model {
     /// The SensMe page's log: the analysis and the import.
     pub sensme_log: Vec<String>,
     pub mood_log: Vec<String>,
+    /// The Check page's list: what the tag check would have the player show wrongly.
+    pub check_log: Vec<String>,
     pub mood_confirm: Option<moods::Task>,
     /// The Likes & plays page's log: everything that talked to Last.fm.
     pub lastfm_log: Vec<String>,
@@ -1038,6 +995,15 @@ pub struct Model {
     pub dest: [Option<VolumeFacts>; 2],
     /// The page on show.
     pub tab: Tab,
+    /// The page last shown in each place of the rail, which is where the rail goes back to.
+    pub recent: [Option<Tab>; 5],
+    /// The control the keyboard is on, drawn with a ring.
+    pub kbd: Option<Id>,
+    /// Background sync, when something that can do it says so.
+    pub auto: Option<Auto>,
+    /// How the last plan or copy ended, for Home's headline: which, whether it went well, and
+    /// what it said. Forgotten when anything about the sync changes.
+    pub last_sync: Option<(Job, bool, String)>,
     /// Settings ▸ Theme. Kept in `gui.conf` with the folders.
     pub theme: ThemePref,
     /// How many FLACs the last check looked at; `None` before one has run this session.
@@ -1068,8 +1034,6 @@ pub struct Model {
     pub player_address: String,
     pub lb_token: String,
     pub net_edit: Option<NetEdit>,
-    /// On the player is showing Wi-Fi and radio rather than the albums.
-    pub player_net_view: bool,
     /// What is typed into the key fields. Cleared once it is saved.
     pub key_input: String,
     pub secret_input: String,
@@ -1107,7 +1071,7 @@ pub struct Model {
     pub themes: themes::Themes,
     /// Each page's lists, by `Tab::index` then `Area`. A table's is the first row shown; a log's
     /// is how many lines up from the newest, so 0 follows the log as it grows.
-    pub scroll: [[usize; 2]; 8],
+    pub scroll: [[usize; 2]; 13],
 }
 
 impl Model {
@@ -1121,12 +1085,7 @@ impl Model {
     }
 
     pub fn new() -> Self {
-        Model {
-            sensme: true,
-            extras: true,
-            status: "Choose a music folder and a player volume.".into(),
-            ..Model::default()
-        }
+        Model { sensme: true, extras: true, status: String::new(), ..Model::default() }
     }
 
     /// Is there enough here to plan a sync, and nothing in its way?
@@ -1296,6 +1255,7 @@ impl Model {
             Pane::Sync => Tab::Sync,
             Pane::SensMe => Tab::SensMe,
             Pane::Moods => Tab::Moods,
+            Pane::Check => Tab::Check,
             Pane::Lastfm => Tab::Likes,
         }
     }
@@ -1315,6 +1275,7 @@ impl Model {
             Pane::Sync => &mut self.log,
             Pane::SensMe => &mut self.sensme_log,
             Pane::Moods => &mut self.mood_log,
+            Pane::Check => &mut self.check_log,
             Pane::Lastfm => &mut self.lastfm_log,
         }
     }
@@ -1343,6 +1304,7 @@ impl Model {
     /// it stays: it was true before the change and it is true after it.
     pub fn invalidate_plan(&mut self) {
         self.planned = false;
+        self.last_sync = None;
         self.foreign.clear();
         self.also_remove.clear();
         for d in self.dest.iter_mut().flatten() {
@@ -1362,20 +1324,23 @@ impl Model {
 /// a few buttons and a log.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Kind {
-    /// A filled panel behind a group of rows.
-    Panel,
     /// A destination's card. `filled` is false for one with no volume chosen yet, which is drawn
     /// as an outline: an empty slot that looks empty, rather than a panel pretending to hold
     /// something.
     Card {
         filled: bool,
     },
-    /// The title band at the top.
-    Band,
+    /// The strip down the left that the places are listed in.
+    Rail,
+    /// The program's name, at the top of the rail.
     Title,
-    /// The version, at the right-hand end of the band. Small enough to find and not to read.
-    Version,
     Subtitle,
+    /// A place in the rail. `active` is the one on show.
+    Nav {
+        active: bool,
+    },
+    /// The page's own title, the largest words on the window.
+    Head,
     /// The name of a section, above its content.
     Heading,
     /// A row's left-hand caption.
@@ -1388,14 +1353,6 @@ pub enum Kind {
     },
     /// Quiet prose: what a control will do, or what an empty pane is waiting for.
     Hint,
-    /// The same, right-aligned: the figures a meter is read against, which sit at the far end of
-    /// the line the figure starts.
-    Detail,
-    /// A number the user came here for, in the largest type on the window. `warm` puts it in the
-    /// accent, which on this window means one thing: bytes this copy would write.
-    Figure {
-        warm: bool,
-    },
     /// A volume's capacity, as fractions of its budget: what is already there, then what this plan
     /// would add. The rest is free space. `known` is false before anything has read the volume,
     /// and draws an empty trough rather than a full one.
@@ -1439,7 +1396,6 @@ pub enum Kind {
     /// A count with a word under it — a check verdict, a total. `tone` colours the number.
     Stat {
         tone: Tone,
-        caption: String,
     },
     /// One cell of a table row.
     Cell {
@@ -1492,31 +1448,8 @@ pub struct Widget {
     pub text: String,
 }
 
-pub(crate) const PAD: i32 = 22;
+pub(crate) const PAD: i32 = 24;
 pub(crate) const BTN_H: i32 = 30;
-pub(crate) const BAND_H: i32 = 64;
-const CHOOSE_W: i32 = 96;
-const CLEAR_W: i32 = 62;
-/// A destination's card: its inner padding, its height with a volume in it, and its height
-/// without one. The empty card is short because an empty slot has nothing to say.
-const CARD_PAD: i32 = 16;
-const CARD_H: i32 = 96;
-const CARD_EMPTY_H: i32 = 56;
-
-fn heading(text: &str, rect: Rect) -> Widget {
-    Widget { id: Id::None, rect, kind: Kind::Heading, text: text.into() }
-}
-
-fn hint(text: impl Into<String>, rect: Rect) -> Widget {
-    Widget { id: Id::None, rect, kind: Kind::Hint, text: text.into() }
-}
-
-fn path_text(p: &Option<PathBuf>, placeholder: &str) -> (String, bool) {
-    match p {
-        Some(p) => (p.display().to_string(), false),
-        None => (placeholder.into(), true),
-    }
-}
 
 /// `n` with thousands separators. A library is tens of thousands of files and "23841" is a number
 /// nobody reads at a glance.
@@ -1532,533 +1465,43 @@ pub fn thousands(n: usize) -> String {
     out
 }
 
-/// The band: the wordmark, the player it is working with, and the page tabs, right-aligned.
-fn band(m: &Model, w: i32, out: &mut Vec<Widget>) {
-    out.push(Widget { id: Id::None, rect: Rect::new(0, 0, w, BAND_H), kind: Kind::Band, text: String::new() });
-    out.push(Widget { id: Id::None, rect: Rect::new(PAD, 10, 120, 26), kind: Kind::Title, text: "Flint".into() });
-    let tabs = tab_rects(w);
-    let first_tab = tabs.first().map_or(w, |(_, r)| r.x);
-    out.push(Widget {
-        id: Id::None,
-        rect: Rect::new(PAD, 36, (first_tab - PAD - 12).max(40), 18),
-        kind: Kind::Subtitle,
-        text: device_line(m),
-    });
-    for (tab, rect) in tabs {
-        out.push(Widget {
-            id: Id::Tab(tab),
-            rect,
-            kind: Kind::Tab { active: m.tab == tab, count: tab_count(m, tab) },
-            text: band_label(tab, w).into(),
-        });
-    }
-}
-
-/// What the band says about the player: its drives, or that none is chosen yet.
-fn device_line(m: &Model) -> String {
-    let drives: Vec<String> = m.volumes.iter().flatten().map(|p| p.display().to_string()).collect();
-    match drives.len() {
-        0 => "No player chosen".into(),
-        1 => format!("Player · {}", drives[0]),
-        _ => format!("Player · {} and {}", drives[0], drives[1]),
-    }
-}
-
-/// The small number after a tab's name, when there is one worth showing.
-fn tab_count(m: &Model, tab: Tab) -> String {
-    match tab {
-        Tab::Check if !m.findings.is_empty() => thousands(m.findings.len()),
-        Tab::Player if m.player.read => thousands(m.player.albums.len()),
-        Tab::Likes if m.player.read => thousands(m.player.plays.len()),
-        Tab::Palettes if m.palette_rows.len() > 1 => thousands(m.palette_rows.len() - 1),
-        Tab::Palettes if m.player.read && !m.player.palettes.is_empty() => thousands(m.player.palettes.len()),
-        _ => String::new(),
-    }
-}
-
-// Keep the wordmark and drive indicator clear of the eight tabs at minimum width.
-const COMPACT_BAND: i32 = 880;
-fn band_label(tab: Tab, width: i32) -> &'static str {
-    if width < COMPACT_BAND && tab == Tab::Player {
-        "Player"
-    } else {
-        tab.label()
-    }
-}
-
-/// Tab geometry: 34 px tall, sized to the label, right-aligned in the band with 4 px between. Pure
-/// arithmetic on the label length — `paint::Face::advance` — so the hit test needs no fonts.
-pub fn tab_rects(w: i32) -> Vec<(Tab, Rect)> {
-    const GAP: i32 = 4;
-    // The label and 14 or 20 px of air; the tabs that can carry a count get room for three digits too,
-    // always, so a count arriving never moves a tab.
-    let counted = |t: Tab| matches!(t, Tab::Player | Tab::Check | Tab::Likes | Tab::Palettes);
-    let padding = if w < COMPACT_BAND { 14 } else { 20 };
-    let width = |t: Tab| {
-        (band_label(t, w).chars().count() as f32 * paint::Face::Strong.advance()) as i32
-            + padding
-            + if counted(t) { 20 } else { 0 }
-    };
-    let total: i32 = Tab::ALL.iter().map(|t| width(*t)).sum::<i32>() + GAP * (Tab::ALL.len() as i32 - 1);
-    let mut x = w.max(MIN_W) - PAD - total;
-    Tab::ALL
-        .iter()
-        .map(|&t| {
-            let r = Rect::new(x, 15, width(t), 34);
-            x += r.w + GAP;
-            (t, r)
-        })
-        .collect()
-}
-
-/// One button on the action row: what it is, what it says, whether it is THE next step, whether it
-/// can be pressed now, and how wide it is.
-type Action = (Id, &'static str, bool, bool, i32);
-
-/// Where everything is. The one place that knows — both the paint and the hit test read this, so a
-/// control cannot be drawn in one place and clicked in another.
-///
-/// ── THE SHAPE OF THE WINDOW ─────────────────────────────────────────────────────────────────
-///
-/// A sync has a source, one or two destinations and a limit, and the window is laid out as that
-/// sentence: the music folder at the top, a card per destination under it, and the actions below
-/// both. The destinations are cards rather than rows because each one carries something a row has
-/// nowhere to put — a capacity meter. A player holds 16 or 32 GB against a library of hundreds,
-/// "what fits" is the question this tool exists to answer, and `job::plan` has always known the
-/// answer and only ever written it to the log as a sentence.
-///
-/// ── WHERE THE COLOUR GOES ───────────────────────────────────────────────────────────────────
-///
-/// The accent means ONE thing on this window: bytes that would be written. So it is the next step
-/// (one button at a time — `Show what would happen` until there is a plan, `Copy to the player`
-/// once there is), the segment of a meter this copy would add, and the progress bar while it is
-/// being added. A checkbox that is merely on is not an alarm and is drawn in ink.
+/// Everything on a window `w` by `h` logical pixels: the rail, then the page beside it.
 pub fn layout(m: &Model, w: i32, h: i32) -> Vec<Widget> {
-    let w = w.max(MIN_W);
-    let h = h.max(MIN_H);
-    let inner = w - PAD * 2;
-    let mut out = Vec::with_capacity(48);
-    let next = m.next_step();
-    let on = |id: Id| live(m, id);
-
-    // ── the band ───────────────────────────────────────────────────────────────────────────
-    band(m, w, &mut out);
-    if m.tab != Tab::Sync {
-        pages::layout(m, w, h, &mut out);
-        return out;
-    }
-
-    // ── where the music is ─────────────────────────────────────────────────────────────────
-    let mut y = BAND_H + 24;
-    out.push(heading("Music library", Rect::new(PAD, y, 300, 16)));
-    y += 20;
-    let (t, ph) = path_text(&m.library, "No folder chosen");
-    out.push(Widget {
-        id: Id::None,
-        rect: Rect::new(PAD, y, inner - CHOOSE_W - 14, 26),
-        kind: Kind::Value { placeholder: ph },
-        text: t,
-    });
-    out.push(Widget {
-        id: Id::PickLibrary,
-        rect: Rect::new(w - PAD - CHOOSE_W, y - 2, CHOOSE_W, BTN_H),
-        kind: Kind::Button { primary: next == Id::PickLibrary, enabled: on(Id::PickLibrary) },
-        text: "Choose…".into(),
-    });
-    y += 30;
-    // The counts line is reserved whether or not they are known yet: a line that appears when a
-    // job finishes would push both cards down under the pointer that is about to click one.
-    // Known: what is in there. Not known yet: what Flint will do with it — which is the one thing
-    // a first-time reader cannot guess, and the line is here anyway.
-    let src_line = match m.source {
-        Some(src) => format!("{} tracks, {}", thousands(src.files), flint_core::space::human(src.bytes)),
-        None => "Everything under this folder is copied, album by album.".into(),
-    };
-    out.push(hint(src_line, Rect::new(PAD, y, inner, 18)));
-    y += 22;
-
-    // Playlists live here, under the library, because that is what they are: a folder of .m3u8
-    // files on the PC, read from the same place the music is. They were a destination-side row
-    // until now, between the player and the card, where they read as a third volume.
-    let (t, ph) = path_text(&m.playlists, "No playlist folder — optional");
-    out.push(Widget { id: Id::None, rect: Rect::new(PAD, y + 3, 64, 20), kind: Kind::Label, text: "Playlists".into() });
-    let pl_tools = 84 + 8 + if m.playlists.is_some() { 62 + 8 } else { 0 };
-    out.push(Widget {
-        id: Id::None,
-        rect: Rect::new(PAD + 68, y + 3, (inner - 68 - pl_tools).max(80), 20),
-        kind: Kind::Value { placeholder: ph },
-        text: t,
-    });
-    let mut px = w - PAD - 84;
-    out.push(Widget {
-        id: Id::PickPlaylists,
-        rect: Rect::new(px, y, 84, 26),
-        kind: Kind::Tool { enabled: on(Id::PickPlaylists) },
-        text: "Choose…".into(),
-    });
-    if m.playlists.is_some() {
-        px -= 62 + 8;
-        out.push(Widget {
-            id: Id::ClearPlaylists,
-            rect: Rect::new(px, y, 62, 26),
-            kind: Kind::Tool { enabled: on(Id::ClearPlaylists) },
-            text: "Clear".into(),
-        });
-    }
-    y += 26;
-
-    // ── where it is going ──────────────────────────────────────────────────────────────────
-    y += 20;
-    out.push(heading("Onto the player", Rect::new(PAD, y, 300, 16)));
-    y += 20;
-    for i in 0..2 {
-        let chosen = m.volumes[i].is_some();
-        let card_h = if chosen { CARD_H } else { CARD_EMPTY_H };
-        out.push(Widget {
-            id: Id::None,
-            rect: Rect::new(PAD, y, inner, card_h),
-            kind: Kind::Card { filled: chosen },
-            text: String::new(),
-        });
-        out.push(Widget {
-            id: Id::None,
-            rect: Rect::new(PAD + CARD_PAD, y + 13, 120, 20),
-            kind: Kind::Caption,
-            text: if i == 0 { "Player".into() } else { "Memory card".into() },
-        });
-        // The path, between the name and the buttons.
-        const BUDGET_W: i32 = 200;
-        let trailing = CHOOSE_W + if chosen { CLEAR_W + 8 + BUDGET_W } else { 0 } + 14;
-        let path_x = PAD + CARD_PAD + 120;
-        let path_w = (w - PAD - CARD_PAD - trailing - path_x).max(80);
-        let (t, ph) = path_text(
-            &m.volumes[i],
-            if i == 0 { "Choose the drive the player appears as" } else { "Optional — the card in the player" },
-        );
-        out.push(Widget {
-            id: Id::None,
-            rect: Rect::new(path_x, y + 13, path_w, 20),
-            kind: Kind::Value { placeholder: ph },
-            text: t,
-        });
-        if chosen {
-            // A budget instead of the free space (`flint sync --gb`): room kept for other things.
-            let f = Field::Budget(i as u8);
-            let bx = w - PAD - CARD_PAD - CHOOSE_W - CLEAR_W - 8 - BUDGET_W;
-            out.push(Widget {
-                id: Id::None,
-                rect: Rect::new(bx, y + 14, 80, 18),
-                kind: Kind::Detail,
-                text: "Use at most".into(),
-            });
-            out.push(Widget {
-                id: Id::Field(f),
-                rect: Rect::new(bx + 86, y + 8, 80, BTN_H),
-                kind: Kind::Field {
-                    focused: m.focus == Some(f),
-                    masked: false,
-                    enabled: on(Id::Field(f)),
-                    placeholder: f.placeholder(),
-                },
-                text: m.budget[i].clone(),
-            });
-            out.push(Widget {
-                id: Id::None,
-                rect: Rect::new(bx + 172, y + 14, 24, 18),
-                kind: Kind::Detail,
-                text: "GB".into(),
-            });
-            out.push(Widget {
-                id: Id::ClearVolume(i),
-                rect: Rect::new(w - PAD - CARD_PAD - CHOOSE_W - CLEAR_W - 8, y + 8, CLEAR_W, BTN_H),
-                kind: Kind::Button { primary: false, enabled: on(Id::ClearVolume(i)) },
-                text: "Clear".into(),
-            });
-        }
-        out.push(Widget {
-            id: Id::PickVolume(i),
-            rect: Rect::new(w - PAD - CARD_PAD - CHOOSE_W, y + 8, CHOOSE_W, BTN_H),
-            kind: Kind::Button { primary: next == Id::PickVolume(i), enabled: on(Id::PickVolume(i)) },
-            text: "Choose…".into(),
-        });
-
-        // The meter, and the one number the user came for.
-        if chosen {
-            let facts = m.dest[i].unwrap_or_default();
-            let known = facts.budget > 0;
-            let (have, add) = if known {
-                let b = facts.budget as f32;
-                let have = (facts.on_device as f32 / b).clamp(0.0, 1.0);
-                let add = (facts.to_copy as f32 / b).clamp(0.0, 1.0 - have);
-                (have, add)
-            } else {
-                (0.0, 0.0)
-            };
-            out.push(Widget {
-                id: Id::None,
-                rect: Rect::new(PAD + CARD_PAD, y + 48, inner - CARD_PAD * 2, 10),
-                kind: Kind::Meter { have, add, known },
-                text: String::new(),
-            });
-            // The big type is for a SIZE. Before anything has read the volume there is no size,
-            // and a sentence set at 22 px semibold in its place is a shout about nothing — so the
-            // slot stays empty and the line below it says what would fill it.
-            if known {
-                let (figure, warm) = if facts.to_copy == 0 {
-                    ("Nothing to copy".to_string(), false)
-                } else {
-                    (flint_core::space::human(facts.to_copy), true)
-                };
-                out.push(Widget {
-                    id: Id::None,
-                    rect: Rect::new(PAD + CARD_PAD, y + 62, 200, 26),
-                    kind: Kind::Figure { warm },
-                    text: figure,
-                });
-                let free = facts.budget.saturating_sub(facts.on_device + facts.to_copy);
-                let albums =
-                    if facts.albums > 0 { format!("{} albums, ", thousands(facts.albums)) } else { String::new() };
-                out.push(Widget {
-                    id: Id::None,
-                    rect: Rect::new(PAD + CARD_PAD, y + 66, inner - CARD_PAD * 2, 18),
-                    kind: Kind::Detail,
-                    text: format!(
-                        "{albums}{} already there, {} free of {}",
-                        flint_core::space::human(facts.on_device),
-                        flint_core::space::human(free),
-                        flint_core::space::human(facts.budget)
-                    ),
-                });
-            } else {
-                // Two words rather than a sentence: the empty trough above has already said it,
-                // and the same long sentence in both cards is noise with a repeat.
-                out.push(Widget {
-                    id: Id::None,
-                    rect: Rect::new(PAD + CARD_PAD, y + 62, inner - CARD_PAD * 2, 20),
-                    kind: Kind::Detail,
-                    text: "Not read yet".into(),
-                });
-            }
-        }
-        y += card_h + 10;
-    }
-    // Over Wi-Fi, the address a Cinder player shows fills both cards.
-    let f = Field::PlayerAddress;
-    out.push(Widget {
-        id: Id::Field(f),
-        rect: Rect::new(PAD, y, (inner - 130).min(460), BTN_H),
-        kind: Kind::Field {
-            focused: m.focus == Some(f),
-            masked: false,
-            enabled: on(Id::Field(f)),
-            placeholder: f.placeholder(),
-        },
-        text: m.player_address.clone(),
-    });
-    out.push(Widget {
-        id: Id::UseAddress,
-        rect: Rect::new(PAD + (inner - 130).min(460) + 10, y, 110, BTN_H),
-        kind: Kind::Button { primary: false, enabled: on(Id::UseAddress) },
-        text: "Use address".into(),
-    });
-    y += BTN_H + 10;
-
-    // ── the two switches ───────────────────────────────────────────────────────────────────
-    y += 6;
-    out.push(Widget {
-        id: Id::ToggleSensMe,
-        rect: Rect::new(PAD, y, 300, 22),
-        kind: Kind::Check { on: m.sensme, enabled: on(Id::ToggleSensMe) },
-        text: "Write SensMe tags into the copies".into(),
-    });
-    out.push(Widget {
-        id: Id::ToggleExtras,
-        rect: Rect::new(PAD + 320, y, 280, 22),
-        kind: Kind::Check { on: m.extras, enabled: on(Id::ToggleExtras) },
-        text: "Copy cover art and lyrics too".into(),
-    });
-    y += 22;
-
-    // ── the actions ────────────────────────────────────────────────────────────────────────
-    //
-    // ONE accented button at a time, and which one it is IS the state of the window: look at what
-    // would happen, then do it. Both are always drawn, in the same places, so neither moves out
-    // from under the finger that is about to press it — only the colour moves.
-    //
-    // STOP's place at the right-hand end is reserved whether or not a job is running, for the same
-    // reason.
-    y += 18;
-    let act_h = BTN_H + 6;
-    const STOP_W: i32 = 90;
-    let acts: [Action; 2] = [
-        (Id::Plan, "Show what would happen", next == Id::Plan, m.can_plan(), 214),
-        (Id::Apply, "Copy to the player", next == Id::Apply, m.can_apply(), 176),
-    ];
-    let mut x = PAD;
-    for &(id, text, primary, enabled, width) in acts.iter() {
-        out.push(Widget {
-            id,
-            rect: Rect::new(x, y, width, act_h),
-            kind: Kind::Button { primary, enabled },
-            text: text.into(),
-        });
-        x += width + 10;
-    }
-    let sync_job = m.footer_job(Tab::Sync);
-    if sync_job.is_some() {
-        out.push(Widget {
-            id: Id::Stop,
-            rect: Rect::new(w - PAD - STOP_W, y, STOP_W, act_h),
-            kind: Kind::Button { primary: false, enabled: true },
-            text: "Stop".into(),
-        });
-    } else if let Some(why) = m.waits_for(Job::Plan) {
-        // Grey with every input in place is a question; this is the answer. An analysis running
-        // for an hour holds the cache the copy tags from, and the window should say so rather
-        // than look broken.
-        out.push(hint(why, Rect::new(x + 4, y + 9, (w - PAD - x - 4).max(40), 18)));
-    }
-    y += act_h + 10;
-
-    // ── what the plan asks of the owner ─────────────────────────────────────────────────────
-    //
-    // Two kinds of tick, in one list where the hand already is, each under its own line:
-    // * what Flint did not put on the player (audit F1): kept unless ticked;
-    // * the same recording on two albums: ticked, it is copied once and listed under both.
-    // Five lines show, then the list scrolls.
-    let mut lines: Vec<(Id, String, Option<bool>)> = Vec::new();
-    if !m.foreign.is_empty() {
-        let two = m.volumes[1].is_some();
-        lines.push((
-            Id::None,
-            "On the player, not put there by Flint. Kept unless ticked; ticked ones go with the copy.".into(),
-            None,
-        ));
-        for (i, f) in m.foreign.iter().enumerate() {
-            let place = if !two {
-                ""
-            } else if f.volume == 0 {
-                ", player"
-            } else {
-                ", card"
-            };
-            let what = if f.playlist {
-                "playlist".to_string()
-            } else if f.files == 1 {
-                "1 file".to_string()
-            } else {
-                format!("{} files", thousands(f.files))
-            };
-            let ticked = m.also_remove.contains(&(f.volume, f.name.clone()));
-            lines.push((Id::ToggleForeign(i), format!("{} ({what}{place})", f.name), Some(ticked)));
+    let (w, h) = (w.max(MIN_W), h.max(MIN_H));
+    let mut out = Vec::new();
+    nav::rail(m, h, &mut out);
+    let page = out.len();
+    pages::layout(m, w - RAIL_W - 2 * PAD, h, &mut out);
+    for wid in &mut out[page..] {
+        wid.rect.x += RAIL_W;
+        if let Kind::Scrollbar { list, .. } = &mut wid.kind {
+            list.x += RAIL_W;
         }
     }
-    if !m.pairs.is_empty() {
-        lines.push((
-            Id::None,
-            "The same recording on two albums. Ticked: copied once, listed under both in Cinder. Swap copies the other file, the one Sony's player shows.".into(),
-            None,
-        ));
-        for (i, (p, yes)) in m.pairs.iter().enumerate() {
-            lines.push((Id::TogglePair(i), format!("{}  (same as {})", p.also, p.keep), Some(*yes)));
-        }
-    }
-    if !lines.is_empty() {
-        const ROW: i32 = 24;
-        const ROWS: usize = 5;
-        y += 6;
-        let visible = lines.len().min(ROWS);
-        let first = m.scroll[Tab::Sync.index()][Area::Table as usize].min(lines.len() - visible);
-        for (k, (id, text, ticked)) in lines.iter().enumerate().skip(first).take(visible) {
-            let rect = Rect::new(PAD, y + (k - first) as i32 * ROW, inner - 20, 22);
-            // A pair's row ends in its Swap.
-            let rect = match id {
-                Id::TogglePair(i) => {
-                    let swap = Id::SwapPair(*i);
-                    out.push(Widget {
-                        id: swap,
-                        rect: Rect::new(rect.x + rect.w - CLEAR_W, rect.y, CLEAR_W, 22),
-                        kind: Kind::Button { primary: false, enabled: on(swap) },
-                        text: "Swap".into(),
-                    });
-                    Rect::new(rect.x, rect.y, rect.w - CLEAR_W - 8, rect.h)
-                }
-                _ => rect,
-            };
-            out.push(match ticked {
-                Some(on_) => {
-                    Widget { id: *id, rect, kind: Kind::Check { on: *on_, enabled: on(*id) }, text: text.clone() }
-                }
-                None => hint(text.as_str(), Rect::new(rect.x, rect.y + 3, rect.w, 18)),
-            });
-        }
-        if lines.len() > visible {
-            pages::scrollbar(&mut out, Area::Table, (PAD, y, inner, visible as i32 * ROW), first, visible, lines.len());
-        }
-        y += visible as i32 * ROW + 10;
-    }
-
-    // The library tools (analyse, import Music Center's work, check the FLACs) moved to the
-    // SensMe and Check pages, which are about them. What is left here is the sync.
-    y -= 10;
-
-    // ── progress, status, log ──────────────────────────────────────────────────────────────
-    //
-    // The bar exists only while a sync job does. An empty trough at rest is a control that is not
-    // controlling anything, and the space it was holding goes to the log, which is the part of
-    // this window people actually read.
-    y += 16;
-    let status_y = if let Some(r) = sync_job {
-        out.push(Widget {
-            id: Id::None,
-            rect: Rect::new(PAD, y, inner, 8),
-            kind: Kind::Progress(r.progress),
-            text: String::new(),
-        });
-        y + 14
-    } else {
-        y
-    };
-    out.push(Widget {
-        id: Id::None,
-        rect: Rect::new(PAD, status_y, inner, 20),
-        kind: Kind::Status,
-        text: m.status_line(Tab::Sync),
-    });
-
-    let log_y = status_y + 28;
-    let log_h = (h - log_y - PAD).max(0);
-    // An empty pane is a place to say what happens next, not a black rectangle waiting to be
-    // filled: `log_pane` draws it as the outline the cards use.
-    pages::log_pane(
-        &mut out,
-        &m.log,
-        "Every file Flint would copy, remove or tag is listed here first. Nothing is written until you \
-         press Copy to the player.",
-        (PAD, log_y, inner, log_h),
-        m.scroll[Tab::Sync.index()][Area::Log as usize],
-    );
     out
+}
+
+/// Is this widget a control that a press would act on now?
+pub(crate) fn actionable(wid: &Widget) -> bool {
+    let live = match wid.kind {
+        // `Tool` was missing from this list until 0.2, so every outlined button — Analyse
+        // library, Import Music Center, Check FLACs and the playlist folder's Choose… and
+        // Clear — was drawn, lit up under the pointer's hand cursor… and ignored the click.
+        Kind::Button { enabled, .. }
+        | Kind::Check { enabled, .. }
+        | Kind::Tool { enabled }
+        | Kind::Field { enabled, .. } => enabled,
+        // Looking at another page never stops anything.
+        Kind::Tab { .. } | Kind::Nav { .. } | Kind::Segment { .. } | Kind::Pick { .. } => true,
+        _ => false,
+    };
+    live && wid.id != Id::None
 }
 
 /// Which control is under `(x, y)`, if any. Disabled controls do not answer: a button that is drawn
 /// grey and still acts is worse than one that is not there.
 pub fn hit(m: &Model, w: i32, h: i32, x: i32, y: i32) -> Option<Id> {
-    layout(m, w, h).into_iter().rev().find_map(|wid| {
-        let live = match wid.kind {
-            // `Tool` was missing from this list until 0.2, so every outlined button — Analyse
-            // library, Import Music Center, Check FLACs and the playlist folder's Choose… and
-            // Clear — was drawn, lit up under the pointer's hand cursor… and ignored the click.
-            Kind::Button { enabled, .. }
-            | Kind::Check { enabled, .. }
-            | Kind::Tool { enabled }
-            | Kind::Field { enabled, .. } => enabled,
-            // A tab is always live: looking at another page never starts or stops anything.
-            Kind::Tab { .. } | Kind::Segment { .. } | Kind::Pick { .. } => true,
-            _ => false,
-        };
-        (live && wid.id != Id::None && wid.rect.contains(x, y)).then_some(wid.id)
-    })
+    layout(m, w, h).into_iter().rev().find(|wid| actionable(wid) && wid.rect.contains(x, y)).map(|wid| wid.id)
 }
 
 // ── Scrolling ──────────────────────────────────────────────────────────────────────────────────
@@ -2174,6 +1617,7 @@ pub fn job_of(id: Id) -> Option<Job> {
         Id::FetchShop => Job::FetchShop,
         Id::InstallShared(_) => Job::InstallShared,
         Id::FetchThemes => Job::FetchThemes,
+        Id::ToggleAuto => Job::Auto,
         Id::InstallTheme(_) => Job::InstallTheme,
         Id::AddWifi | Id::AddStation | Id::RemoveStation(_) | Id::SaveListenBrainz => Job::PlayerNet,
         _ => return None,
@@ -2215,6 +1659,7 @@ fn ready(m: &Model, job: Job) -> bool {
         Job::FetchThemes => true,
         Job::InstallTheme => m.volumes[0].is_some(),
         Job::PlayerNet => m.volumes[0].is_some(),
+        Job::Auto => m.auto.as_ref().is_some_and(|a| a.on || (m.library.is_some() && m.volumes[0].is_some())),
     }
 }
 
@@ -2225,6 +1670,7 @@ pub fn live(m: &Model, id: Id) -> bool {
     match id {
         Id::None => false,
         Id::Tab(_)
+        | Id::Place(_)
         | Id::Theme(_)
         | Id::Stop
         | Id::Verdict(_)
@@ -2232,8 +1678,8 @@ pub fn live(m: &Model, id: Id) -> bool {
         | Id::LastfmGetKey
         | Id::GetMusicCenter
         | Id::GetFfmpeg
-        | Id::Licences
-        | Id::PlayerView(_) => true,
+        | Id::Licences => true,
+        Id::ShowJob => m.busy(),
         Id::PickLibrary => !m.library_locked(),
         Id::PickVolume(_) | Id::ClearVolume(_) => !m.volumes_locked(),
         Id::PickPlaylists
@@ -2261,10 +1707,9 @@ pub fn live(m: &Model, id: Id) -> bool {
         | Id::ToggleOwnAccent
         | Id::ClosePalette => m.draft.open,
         Id::SharePalette => m.draft.open && m.draft.problems().is_empty(),
-        Id::OpenThemes => !m.themes.open,
-        Id::CloseThemes | Id::BrowseThemes | Id::ThemeEditor => m.themes.open,
+        Id::BrowseThemes | Id::ThemeEditor => true,
         Id::InstallTheme(i) => {
-            m.themes.open && themes::installable(m, i) && ready(m, Job::InstallTheme) && m.can_start(Job::InstallTheme)
+            themes::installable(m, i) && ready(m, Job::InstallTheme) && m.can_start(Job::InstallTheme)
         }
         Id::OpenShop => !m.shop.open,
         Id::CloseShop | Id::Field(Field::ShopSearch) => m.shop.open,
@@ -2397,7 +1842,14 @@ pub fn click(m: &mut Model, id: Id) -> Option<Job> {
             m.playlists = None;
             m.invalidate_plan();
         }
-        Id::Tab(t) => m.tab = t,
+        Id::Tab(t) => return show(m, t),
+        Id::Place(p) => return show(m, m.recent[p as usize].unwrap_or(p.pages()[0])),
+        Id::ShowJob => {
+            let tab = m.tab;
+            if let Some(r) = m.running.iter().rev().find(|r| !r.job.pages().contains(&tab)) {
+                return show(m, r.job.pages()[0]);
+            }
+        }
         Id::Theme(p) => m.theme = p,
         Id::Field(f) => m.focus = Some(f),
         Id::Verdict(i) => {
@@ -2418,25 +1870,12 @@ pub fn click(m: &mut Model, id: Id) -> Option<Job> {
             m.key_input.clear();
             m.secret_input.clear();
         }
-        // The shop reads its list the first time it opens; Refresh reads it again.
-        Id::OpenThemes => {
-            m.themes.open = true;
-            (m.shop.open, m.draft.open) = (false, false);
-            m.scroll[Tab::Palettes.index()][Area::Table as usize] = 0;
-            if !m.themes.read && live(m, Id::FetchThemes) {
-                return Some(Job::FetchThemes);
-            }
-        }
-        Id::CloseThemes => {
-            m.themes.open = false;
-            m.scroll[Tab::Palettes.index()][Area::Table as usize] = 0;
-        }
         Id::InstallTheme(i) => {
             m.themes.installing = Some(i);
             return Some(Job::InstallTheme);
         }
+        // The shop reads its list the first time it opens; Refresh reads it again.
         Id::OpenShop => {
-            m.themes.open = false;
             m.shop.open = true;
             m.draft.open = false;
             m.scroll[Tab::Palettes.index()][Area::Table as usize] = 0;
@@ -2457,7 +1896,6 @@ pub fn click(m: &mut Model, id: Id) -> Option<Job> {
         // from Cinder.
         Id::NewPalette => {
             m.shop.open = false;
-            m.themes.open = false;
             if m.draft.hex[0].is_empty() {
                 m.draft = Draft::from_start(0);
             }
@@ -2499,19 +1937,27 @@ pub fn click(m: &mut Model, id: Id) -> Option<Job> {
         Id::AddStation => m.net_edit = Some(NetEdit::Station(m.station_name.clone(), m.station_url.clone())),
         Id::RemoveStation(i) => m.net_edit = Some(NetEdit::Remove(i)),
         Id::SaveListenBrainz => m.net_edit = Some(NetEdit::ListenBrainz(m.lb_token.clone())),
-        Id::PlayerView(net) => {
-            m.player_net_view = net;
-            if net && ready(m, Job::PlayerNet) && m.can_start(Job::PlayerNet) {
-                m.net_edit = Some(NetEdit::Read);
-                return Some(Job::PlayerNet);
-            }
-        }
         other => return job_of(other),
     }
     if m.net_edit.is_some() && job_of(id) == Some(Job::PlayerNet) {
         return Some(Job::PlayerNet);
     }
     None
+}
+
+/// Go to page `t`. Two pages fetch what they show as they open.
+fn show(m: &mut Model, t: Tab) -> Option<Job> {
+    m.tab = t;
+    m.recent[t.place() as usize] = Some(t);
+    m.restore_armed = false;
+    match t {
+        Tab::Wifi if ready(m, Job::PlayerNet) && m.can_start(Job::PlayerNet) => {
+            m.net_edit = Some(NetEdit::Read);
+            Some(Job::PlayerNet)
+        }
+        Tab::Themes if !m.themes.read && live(m, Id::FetchThemes) => Some(Job::FetchThemes),
+        _ => None,
+    }
 }
 
 /// A key pressed while a field has the focus. Returns a job when Enter means one: in the key
@@ -2539,8 +1985,7 @@ pub fn key(m: &mut Model, k: Key) -> Option<Job> {
             m.field_mut(f).clear();
             m.typed_into(f);
         }
-        Key::Tab => m.focus = Some(f.next(m.draft.own_accent)),
-        Key::Escape => m.focus = None,
+        Key::Escape => (m.focus, m.kbd) = (None, None),
         Key::Enter => {
             if matches!(f, Field::ApiKey | Field::ApiSecret) {
                 return click(m, Id::LastfmSaveKey);
@@ -2642,6 +2087,8 @@ pub fn started(m: &mut Model, job: Job) {
         m.planned = false;
     }
     if job == Job::Check {
+        m.check_log.clear();
+        m.scroll[Tab::Check.index()][Area::Log as usize] = 0;
         m.findings.clear();
         m.clean.clear();
     }
@@ -2732,7 +2179,7 @@ pub fn update(m: &mut Model, job: Job, u: job::Update) {
         Update::Themes(items) => {
             m.themes.items = items;
             m.themes.read = true;
-            m.scroll[Tab::Palettes.index()][Area::Table as usize] = 0;
+            m.scroll[Tab::Themes.index()][Area::Table as usize] = 0;
         }
         Update::ThemeHave(id, have) => {
             if let Some(t) = m.themes.items.iter_mut().find(|t| t.id == id) {
@@ -2787,6 +2234,10 @@ pub fn finished(m: &mut Model, job: Job, result: Result<String, String>) -> Opti
     if job == Job::InstallTheme {
         m.themes.installing = None;
     }
+    // What the drives held was measured before the copy. The next plan measures them again.
+    if job == Job::Apply {
+        m.dest = [None, None];
+    }
     if job == Job::Mood(moods::Task::SetUp) && result.is_ok() {
         m.needs_setup = false;
     }
@@ -2795,7 +2246,14 @@ pub fn finished(m: &mut Model, job: Job, result: Result<String, String>) -> Opti
         Err(why) => (format!("stopped: {why}"), Some(why)),
     };
     m.status = line.clone();
-    m.pane_mut(job.pane()).push(line);
+    // A plan that was shown says so itself; anything else about a plan or a copy is news.
+    if job == Job::Apply || (job == Job::Plan && !m.planned) {
+        m.last_sync = Some((job, err.is_none(), line.clone()));
+    }
+    // The Check page's list holds tag problems only; its summary is the status line.
+    if job != Job::Check {
+        m.pane_mut(job.pane()).push(line);
+    }
     err
 }
 
@@ -2825,7 +2283,10 @@ pub fn set_path(m: &mut Model, id: Id, path: PathBuf) {
 }
 
 #[cfg(test)]
-mod tests {
+mod layout_tests;
+
+#[cfg(test)]
+pub(crate) mod tests {
     use super::*;
 
     fn ready() -> Model {
@@ -2849,14 +2310,15 @@ mod tests {
                     && matches!(wid.kind, Kind::Button { enabled: true, .. } | Kind::Check { enabled: true, .. })
             })
             .collect();
-        assert!(live.len() >= 6, "expected the controls, got {}", live.len());
+        assert!(live.len() >= 3, "expected the controls, got {}", live.len());
         for wid in live {
             let cx = wid.rect.x + wid.rect.w / 2;
             let cy = wid.rect.y + wid.rect.h / 2;
             assert_eq!(hit(&m, W, H, cx, cy), Some(wid.id), "{:?} at {:?}", wid.id, wid.rect);
         }
-        // The band is not a control.
-        assert_eq!(hit(&m, W, H, W / 2, 10), None);
+        // The page's title is not a control, and nor is the empty foot of the rail.
+        assert_eq!(hit(&m, W, H, W / 2, 30), None);
+        assert_eq!(hit(&m, W, H, 20, H - 10), None);
     }
 
     /// No two controls overlap. Two buttons sharing a pixel means one of them is unreachable in
@@ -2958,8 +2420,8 @@ mod tests {
         assert_eq!(shown_files(&m)[0], "file 000");
 
         // A filter that leaves fewer rows than fit shows them all, and no bar.
-        m.check_filter = "file 05".into();
-        assert_eq!(shown_files(&m).len(), 10);
+        m.check_filter = "file 099".into();
+        assert_eq!(shown_files(&m).len(), 1);
         assert!(!layout(&m, W, H).iter().any(|w| matches!(w.kind, Kind::Scrollbar { .. })));
     }
 
@@ -3168,18 +2630,10 @@ mod tests {
         assert!(live(&m, Id::SavePalette));
         assert_eq!(m.draft.file(), "late-night.palette");
 
-        key(&mut m, Key::Tab);
-        assert_eq!(m.focus, Some(Field::Colour(0)));
+        click(&mut m, Id::Field(Field::Colour(0)));
         key(&mut m, Key::Clear);
         paste(&mut m, " #14 1820 99\n");
         assert_eq!(m.draft.hex[0], "#141820", "seven characters, no spaces");
-        for _ in 0..11 {
-            key(&mut m, Key::Tab);
-        }
-        assert_eq!(m.focus, Some(Field::Colour(11)));
-        key(&mut m, Key::Tab);
-        assert_eq!(m.focus, Some(Field::PaletteName), "without an accent of its own, Tab skips its keys");
-
         // Text the colour of the background: the player's reason, and nothing to save or share.
         m.draft.hex[3] = m.draft.hex[0].clone();
         assert!(!m.draft.problems().is_empty());
@@ -3243,10 +2697,7 @@ mod tests {
     /// COPY is only offered for a plan the user has been shown, and any change to the inputs takes
     /// it away again. The window must never copy against settings nobody has seen the effect of.
     #[test]
-    fn moods_leave_room_for_the_title_and_confirm_the_current_destination() {
-        for width in [MIN_W, COMPACT_BAND - 1, COMPACT_BAND, W] {
-            assert!(tab_rects(width)[0].1.x >= PAD + 80);
-        }
+    fn moods_confirm_the_current_destination() {
         use moods::Task::*;
         let mut m = Model::new();
         m.tab = Tab::Moods;
@@ -3291,7 +2742,7 @@ mod tests {
     #[test]
     fn the_licences_open_from_settings() {
         let mut m = Model::new();
-        m.tab = Tab::Settings;
+        m.tab = Tab::About;
         for (w, h) in [(W, H), (MIN_W, MIN_H)] {
             assert!(layout(&m, w, h).iter().any(|x| x.id == Id::Licences && x.rect.bottom() <= h));
         }
@@ -3336,6 +2787,7 @@ mod tests {
         assert_eq!(m.stop_target(Tab::Sync), Some(Job::Apply));
         // …and the pickers are dead too, so a path cannot change under a running job.
         assert!(hit(&m, W, H, 0, 0).is_none());
+        m.tab = Tab::Setup;
         let pick = layout(&m, W, H).into_iter().find(|w| w.id == Id::PickLibrary).unwrap();
         assert_eq!(hit(&m, W, H, pick.rect.x + 4, pick.rect.y + 4), None);
         assert_eq!(click(&mut m, Id::Check), Some(Job::Check));
@@ -3413,7 +2865,7 @@ mod tests {
         }
         key(&mut m, Key::Backspace);
         assert_eq!(m.key_input, "ab");
-        key(&mut m, Key::Tab);
+        step(&mut m, W, H, false);
         assert_eq!(m.focus, Some(Field::ApiSecret));
         paste(&mut m, "\n  s3 cr et \nsecond line");
         assert_eq!(m.secret_input, "s3cret", "a key keeps no whitespace and no second line");
@@ -3490,13 +2942,13 @@ mod tests {
     fn a_players_wifi_address_fills_both_cards() {
         let mut m = ready();
         m.volumes = [None, None];
-        m.player_address = "http://192.168.0.225:8081/a8ktd7rh(-sd)".into();
+        m.player_address = "http://192.168.1.50:8081/k3v9x2mq(-sd)".into();
         assert!(live(&m, Id::UseAddress));
         m.focus = Some(Field::PlayerAddress);
         key(&mut m, Key::Enter);
         if cfg!(windows) {
-            assert_eq!(m.volumes[0], Some(r"\\192.168.0.225@8081\a8ktd7rh".into()));
-            assert_eq!(m.volumes[1], Some(r"\\192.168.0.225@8081\a8ktd7rh-sd".into()));
+            assert_eq!(m.volumes[0], Some(r"\\192.168.1.50@8081\k3v9x2mq".into()));
+            assert_eq!(m.volumes[1], Some(r"\\192.168.1.50@8081\k3v9x2mq-sd".into()));
         } else {
             assert_eq!(m.volumes, [None, None]);
             assert!(m.status.contains("connect to the player's share first"), "{}", m.status);
@@ -3558,7 +3010,7 @@ mod tests {
     }
 
     /// A model with something on every page: findings, a read player, a log.
-    fn full() -> Model {
+    pub(crate) fn full() -> Model {
         let mut m = ready();
         m.volumes[1] = Some("/card".into());
         m.checked = Some(40);
@@ -3616,13 +3068,11 @@ mod tests {
     /// is drawn off the window — at the default size, the smallest and a large one.
     #[test]
     fn every_page_is_hittable_and_on_the_window() {
-        // On the player twice: its albums, then Wi-Fi and radio.
-        let pages = Tab::ALL.into_iter().map(|t| (t, false)).chain([(Tab::Player, true)]);
-        for (tab, net_view) in pages {
-            for (w, h) in [(W, H), (MIN_W, MIN_H), (1400, 900)] {
+        for tab in Tab::ALL {
+            // The smallest, the default, a 1080p screen at 150 %, a 1366×768 one and a big one.
+            for (w, h) in [(MIN_W, MIN_H), (W, H), (1280, 672), (1366, 720), (1920, 1040)] {
                 let mut m = full();
                 m.tab = tab;
-                m.player_net_view = net_view;
                 let widgets = layout(&m, w, h);
                 for wid in &widgets {
                     assert!(wid.rect.x >= 0 && wid.rect.y >= 0, "{tab:?}: {:?} at {:?}", wid.kind, wid.rect);
@@ -3667,8 +3117,8 @@ mod tests {
         let mut m = ready();
         m.playlists = Some("/lists".into());
         for (tab, id) in [
-            (Tab::Sync, Id::PickPlaylists),
-            (Tab::Sync, Id::ClearPlaylists),
+            (Tab::Setup, Id::PickPlaylists),
+            (Tab::Setup, Id::ClearPlaylists),
             (Tab::SensMe, Id::Scan),
             (Tab::SensMe, Id::Import),
             (Tab::SensMe, Id::Lyrics),
@@ -3683,28 +3133,47 @@ mod tests {
         assert_eq!(click(&mut m, Id::ReadPlayer), Some(Job::ReadPlayer));
     }
 
-    /// Tabs switch pages, stay where they are whatever the counts say, and only Sync ever carries
-    /// the accent — nothing on the other pages writes to the player.
+    /// The rail and a place's tabs switch pages; a count arriving moves nothing; only Home ever
+    /// carries the accent, because nothing else writes music.
     #[test]
-    fn tabs_switch_pages_and_only_sync_is_accented() {
+    fn the_rail_and_the_tabs_switch_pages_and_only_home_is_accented() {
         let mut m = ready();
-        let before: Vec<Rect> =
-            layout(&m, W, H).iter().filter(|w| matches!(w.kind, Kind::Tab { .. })).map(|w| w.rect).collect();
-        assert_eq!(before.len(), Tab::ALL.len());
-        for tab in Tab::ALL {
-            let r = tab_rects(W).into_iter().find(|(t, _)| *t == tab).unwrap().1;
-            assert_eq!(hit(&m, W, H, r.x + r.w / 2, r.y + r.h / 2), Some(Id::Tab(tab)));
-            click(&mut m, Id::Tab(tab));
-            assert_eq!(m.tab, tab);
-            let accented =
-                layout(&m, W, H).into_iter().filter(|w| matches!(w.kind, Kind::Button { primary: true, .. })).count();
-            assert_eq!(accented, usize::from(tab == Tab::Sync), "{tab:?} has {accented} accented controls");
+        let press = |m: &mut Model, id: Id| {
+            let r = layout(m, W, H).into_iter().find(|w| w.id == id).unwrap_or_else(|| panic!("{id:?} missing")).rect;
+            assert_eq!(hit(m, W, H, r.x + r.w / 2, r.y + r.h / 2), Some(id));
+            click(m, id);
+        };
+        let mut seen = Vec::new();
+        for place in Place::ALL {
+            press(&mut m, Id::Place(place));
+            assert_eq!(m.tab.place(), place);
+            for &tab in place.pages() {
+                if place != Place::Home {
+                    press(&mut m, Id::Tab(tab));
+                }
+                assert_eq!(m.tab, tab);
+                seen.push(tab);
+                let accented = layout(&m, W, H)
+                    .into_iter()
+                    .filter(|w| matches!(w.kind, Kind::Button { primary: true, .. }))
+                    .count();
+                assert_eq!(accented, usize::from(tab == Tab::Sync), "{tab:?} has {accented} accented controls");
+            }
         }
-        let mut f = full();
-        f.tab = Tab::Sync;
-        let after: Vec<Rect> =
-            layout(&f, W, H).iter().filter(|w| matches!(w.kind, Kind::Tab { .. })).map(|w| w.rect).collect();
-        assert_eq!(before, after, "a count appearing moved a tab");
+        assert_eq!(seen, Tab::ALL, "every page is in one place");
+        // The rail goes back to the page last shown in a place.
+        click(&mut m, Id::Tab(Tab::Likes));
+        click(&mut m, Id::Place(Place::Home));
+        click(&mut m, Id::Place(Place::Player));
+        assert_eq!(m.tab, Tab::Likes);
+        let tabs = |m: &Model| -> Vec<Rect> {
+            layout(m, W, H).iter().filter(|w| matches!(w.kind, Kind::Tab { .. })).map(|w| w.rect).collect()
+        };
+        for tab in Tab::ALL {
+            let (mut bare, mut counted) = (ready(), full());
+            (bare.tab, counted.tab) = (tab, tab);
+            assert_eq!(tabs(&bare), tabs(&counted), "a count appearing moved a tab on {tab:?}");
+        }
         // Choosing a theme is a click like any other, and starts nothing.
         assert_eq!(click(&mut m, Id::Theme(ThemePref::Dark)), None);
         assert_eq!(m.theme, ThemePref::Dark);
@@ -3754,6 +3223,7 @@ mod tests {
     #[test]
     fn clear_appears_only_when_a_path_is_set() {
         let mut m = Model::new();
+        m.tab = Tab::Setup;
         let has = |m: &Model, id: Id| layout(m, W, H).iter().any(|w| w.id == id);
         assert!(!has(&m, Id::ClearVolume(0)) && !has(&m, Id::ClearPlaylists));
         m.volumes[0] = Some("/player".into());

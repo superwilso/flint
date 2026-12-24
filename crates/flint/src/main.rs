@@ -11,8 +11,9 @@
 //! flint analyse <track> [--out result.smfmf] [--param id=value]   run Sony's engine, summarise
 //! flint tag-copy <src> <dst> [--smfmf result.smfmf]                 copy with SensMe data (FLAC, MP3)
 //! flint sync <library> --to <volume> [--to <volume>] [--apply]   copy the library to the player
+//! flint watch [--once] | setup | status | stop | forget | autostart    the background sync
 //! flint shared <library> [--yes N|all] [--no N|all] [--keep-other N|all]  a song on two albums, stored once
-//! flint lint <library>                                           tags that would look wrong on the player
+//! flint lint <library> [<playlists>]                             wrong tags, missing covers and lyrics, duplicates
 //! flint lyrics <library> [--apply]                                synced lyrics from LRCLIB, as .lrc beside each track
 //! flint inspect <file.flac | file.mp3 | result.smfmf>             show blocks / frames / chunks
 //! flint import [--from <Music Center data dir>]                   take analysis Music Center has already done
@@ -38,6 +39,7 @@ mod local_moods;
 mod mood_transfer;
 mod moods_cmd;
 mod themes_cmd;
+mod watch_cmd;
 #[cfg(not(windows))]
 mod web;
 
@@ -67,8 +69,12 @@ usage:
   flint analyse <track> [--out result.smfmf] [--param id=value]...
   flint tag-copy <src.flac|src.mp3> <dst> [--smfmf result.smfmf] [--param id=value]...
   flint sync <library folder> --to <volume> [--to <volume>] [--gb N|auto]... [--playlists <folder>] [--apply] [--no-sensme] [--no-extras] [--also-remove <folder|playlist|*>]...
+  flint watch [--once]
+  flint watch setup [<library folder>] [--to <volume>]... [--wifi <address>] [--playlists <folder>] [--gb N|auto]... [--no-sensme] [--no-extras]
+  flint watch status | stop | forget
+  flint watch autostart [on|off]
   flint shared <library folder> [--yes N|all]... [--no N|all]... [--keep-other N|all]... [--cache dir]
-  flint lint <library folder>
+  flint lint <library folder> [<playlists folder>]
   flint lyrics <library folder> [--apply] [--cache dir]
   flint inspect <file.flac | file.mp3 | result.smfmf>
   flint import [--from <Music Center data folder>] [--cache dir]
@@ -83,7 +89,7 @@ usage:
   flint restore <volume> [<backup name>] [--apply] [--cache dir]
   flint licences
   flint gui [--dark | --light]
-  flint gui-preview <out.svg> [--state fresh|ready|planned|working|done|scanning|player|radio|check|filtered|sensme|moods|moods-setup|likes|palettes|palette-new|palette-shop|themes|settings|signed-in] [--dark]";
+  flint gui-preview <out.svg> [--state fresh|ready|planned|working|done|scanning|player|backup|radio|check|filtered|sensme|moods|moods-setup|likes|palettes|palette-new|palette-shop|themes|setup|settings|signed-in|about] [--dark]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -107,6 +113,7 @@ fn main() -> ExitCode {
         Some("scan") => scan(&args[1..]),
         Some("check") => check(&args[1..]),
         Some("sync") => sync_cmd(&args[1..]),
+        Some("watch") => watch_cmd::run(&args[1..]),
         Some("shared") => shared_cmd(&args[1..]),
         Some("lint") => lint_cmd(&args[1..]),
         Some("lyrics") => lyrics_cmd(&args[1..]),
@@ -162,6 +169,8 @@ struct Opts {
     gb: Vec<Option<f64>>,
     playlists: Option<PathBuf>,
     apply: bool,
+    /// `flint watch --once`: look now, and end.
+    once: bool,
     no_sensme: bool,
     /// Leave cover art and lyrics on the PC (the window's "extras" switch, off).
     no_extras: bool,
@@ -210,6 +219,7 @@ fn opts(args: &[String]) -> Result<Opts, String> {
         gb: Vec::new(),
         playlists: None,
         apply: false,
+        once: false,
         no_sensme: false,
         no_extras: false,
         from: None,
@@ -266,6 +276,7 @@ fn opts(args: &[String]) -> Result<Opts, String> {
             "--dark" => o.dark = Some(true),
             "--light" => o.dark = Some(false),
             "--apply" => o.apply = true,
+            "--once" => o.once = true,
             "--no-sensme" => o.no_sensme = true,
             "--no-extras" => o.no_extras = true,
             "--verbose" => o.verbose = true,
@@ -715,7 +726,11 @@ fn shared_cmd(args: &[String]) -> Result<(), String> {
 /// files with no artist or title. Reads the tags; changes nothing.
 fn lint_cmd(args: &[String]) -> Result<(), String> {
     let o = opts(args)?;
-    let [library] = o.pos.as_slice() else { return Err(USAGE.into()) };
+    let (library, playlists) = match o.pos.as_slice() {
+        [library] => (library, None),
+        [library, playlists] => (library, Some(Path::new(playlists))),
+        _ => return Err(USAGE.into()),
+    };
     let library = Path::new(library);
     let source = sync::scan_library(library).map_err(|e| format!("{}: {e}", library.display()))?;
     let found = flint_core::lint::lint(library, &source);
@@ -723,6 +738,12 @@ fn lint_cmd(args: &[String]) -> Result<(), String> {
         println!("{}", f.line());
     }
     println!("{} tag problem(s) that would show on the player.", found.len());
+    let more = flint_core::lint::library_check(library, &source, playlists).map_err(|e| e.to_string())?;
+    println!();
+    for f in &more {
+        println!("{}", f.line());
+    }
+    println!("{} other note(s): covers, lyrics, duplicates and playlists. Nothing was changed.", more.len());
     Ok(())
 }
 
@@ -1023,7 +1044,6 @@ fn preview_model(state: &str) -> Result<flint_gui::Model, String> {
         }
         "done" => {
             ready(&mut m);
-            measured(&mut m);
             m.log = [
                 "[2189/2190] Wu-Tang Clan - Enter the Wu-Tang/11 Tearz.flac  +SensMe",
                 "[2190/2190] Wu-Tang Clan - Enter the Wu-Tang/12 Wu-Tang - 7th Chamber Pt II.flac  +SensMe",
@@ -1034,10 +1054,11 @@ fn preview_model(state: &str) -> Result<flint_gui::Model, String> {
             .map(|s| s.to_string())
             .collect();
             m.status = "Copied 2,190 files (114.1 GB), 2,043 tagged, 1 removed, 4 playlists written.".into();
+            m.last_sync = Some((Job::Apply, true, m.status.clone()));
         }
         // The pages behind the other tabs, with the kind of data a real read produces. Titles and
         // counts are placeholders, like every number in these previews.
-        "player" | "radio" | "likes" | "palettes" | "palette-new" | "palette-shop" | "themes" => {
+        "player" | "backup" | "radio" | "likes" | "palettes" | "palette-new" | "palette-shop" | "themes" => {
             use flint_gui::{AlbumRow, PaletteFile, PlayRow, PlayerFacts, PlaylistRow, Tab};
             ready(&mut m);
             let album = |folder: &str, volume: usize, files: usize, gb10: u64, format: &str, by_flint: bool| AlbumRow {
@@ -1119,11 +1140,13 @@ fn preview_model(state: &str) -> Result<flint_gui::Model, String> {
             };
             m.status = "8 albums on the player, 7 plays in the log, 14 songs liked".into();
             m.tab = match state {
-                "player" | "radio" => Tab::Player,
+                "player" => Tab::Player,
+                "backup" => Tab::Backup,
+                "radio" => Tab::Wifi,
                 "likes" => Tab::Likes,
+                "themes" => Tab::Themes,
                 _ => Tab::Palettes,
             };
-            m.player_net_view = state == "radio";
             if state == "likes" {
                 m.lastfm = flint_gui::Lastfm { has_key: true, user: Some("you".into()), editing: false };
                 m.likes_plan = Some(flint_gui::LikesPlan {
@@ -1197,7 +1220,6 @@ fn preview_model(state: &str) -> Result<flint_gui::Model, String> {
                     t("slate-art", "Slate with art", Have::Same),
                     t("ledger-ink", "Ledger Ink", Have::Different),
                 ];
-                m.themes.open = true;
                 m.themes.read = true;
                 m.status = "3 shared themes".into();
             }
@@ -1270,19 +1292,24 @@ fn preview_model(state: &str) -> Result<flint_gui::Model, String> {
             }];
             m.tab = if state == "sensme" { flint_gui::Tab::SensMe } else { flint_gui::Tab::Sync };
         }
-        "settings" | "signed-in" => {
+        "setup" | "about" | "settings" | "signed-in" => {
             ready(&mut m);
             m.cache_dir = "C:\\Users\\you\\AppData\\Local\\flint".into();
+            m.auto = Some(flint_gui::Auto { on: true, status: "copied 12 files (340 MB), 2026-12-24 18:04:11".into() });
             if state == "signed-in" {
                 m.lastfm = flint_gui::Lastfm { has_key: true, user: Some("you".into()), editing: false };
             }
-            m.tab = flint_gui::Tab::Settings;
+            m.tab = match state {
+                "setup" => flint_gui::Tab::Setup,
+                "about" => flint_gui::Tab::About,
+                _ => flint_gui::Tab::Settings,
+            };
         }
         other => {
             return Err(format!(
                 "unknown state {other}; one of fresh, ready, planned, working, done, scanning, \
-                 player, check, filtered, sensme, moods, moods-setup, likes, palettes, palette-new, palette-shop, themes, settings, \
-                 signed-in"
+                 player, backup, radio, check, filtered, sensme, moods, moods-setup, likes, palettes, palette-new, \
+                 palette-shop, themes, setup, settings, signed-in, about"
             ))
         }
     }
@@ -1798,6 +1825,8 @@ mod window_parity {
     const DEV: &str = "a tool for working on Flint itself";
     const CACHE: &str = "the window always uses the default data folder";
     const JOBS: &str = "the window uses every core";
+    const WATCH: &str = "the switch takes the window's own folders and drives";
+    const ONCE: &str = "Copy on Home does it at once";
 
     fn table() -> Vec<(&'static str, Where)> {
         vec![
@@ -1837,6 +1866,14 @@ mod window_parity {
             ("sync --no-sensme", Control(Id::ToggleSensMe)),
             ("sync --no-extras", Control(Id::ToggleExtras)),
             ("sync --also-remove", Control(Id::ToggleForeign(0))),
+            ("watch", Control(Id::ToggleAuto)),
+            ("watch --once", CliOnly(ONCE)),
+            ("watch --to", CliOnly(WATCH)),
+            ("watch --wifi", Control(Id::UseAddress)),
+            ("watch --playlists", CliOnly(WATCH)),
+            ("watch --gb", CliOnly(WATCH)),
+            ("watch --no-sensme", CliOnly(WATCH)),
+            ("watch --no-extras", CliOnly(WATCH)),
             ("shared", Control(Id::TogglePair(0))),
             ("shared --yes", Control(Id::TogglePair(0))),
             ("shared --no", Control(Id::TogglePair(0))),
@@ -1867,12 +1904,12 @@ mod window_parity {
             ("playlists --to", Control(Id::PickPlaylists)),
             ("playlists --library", Control(Id::PickLibrary)),
             ("playlists --apply", Job(Job::PullPlaylists)),
-            ("player", Control(Id::PlayerView(true))),
+            ("player", Control(Id::Tab(flint_gui::Tab::Wifi))),
             ("player --wifi", Control(Id::AddWifi)),
             ("player --radio", Control(Id::AddStation)),
             ("player --remove-radio", Control(Id::RemoveStation(0))),
             ("player --listenbrainz", Control(Id::SaveListenBrainz)),
-            ("themes", Control(Id::OpenThemes)),
+            ("themes", Control(Id::Tab(flint_gui::Tab::Themes))),
             ("backup", Job(Job::ReadPlayer)),
             ("backup --cache", CliOnly(CACHE)),
             ("restore", Job(Job::Restore)),

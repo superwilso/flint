@@ -146,6 +146,7 @@ extern "system" {
     fn ShowWindow(hwnd: Hwnd, cmd: i32) -> i32;
     fn SetWindowPos(hwnd: Hwnd, after: Hwnd, x: i32, y: i32, w: i32, h: i32, flags: u32) -> i32;
     fn UpdateWindow(hwnd: Hwnd) -> i32;
+    fn SystemParametersInfoW(action: u32, param: u32, data: *mut c_void, flags: u32) -> i32;
     fn MessageBoxW(hwnd: Hwnd, text: *const u16, caption: *const u16, kind: u32) -> i32;
     fn SetWindowTextW(hwnd: Hwnd, text: *const u16) -> i32;
     fn FillRect(hdc: Hdc, r: *const RectW, brush: Hgdi) -> i32;
@@ -265,6 +266,7 @@ const WM_MOUSEWHEEL: u32 = 0x020A;
 const WM_CAPTURECHANGED: u32 = 0x0215;
 const MK_LBUTTON: usize = 0x0001;
 const VK_CONTROL: i32 = 0x11;
+const VK_SHIFT: i32 = 0x10;
 /// Rows the wheel moves a list per notch, as Windows does by default.
 const WHEEL_ROWS: i32 = 3;
 /// A worker thread has put something in its queue.
@@ -289,6 +291,7 @@ const BIF_NEWDIALOGSTYLE: u32 = 0x0040;
 const DPI_AWARENESS_PER_MONITOR_V2: isize = -4;
 /// Sent when Windows changes a system-wide setting; `lparam` names which one. Light/dark arrives
 /// as `"ImmersiveColorSet"`.
+const WM_ACTIVATE: u32 = 0x0006;
 const WM_SETTINGCHANGE: u32 = 0x001A;
 const HKEY_CURRENT_USER: *mut c_void = 0x8000_0001u32 as usize as *mut c_void;
 const RRF_RT_REG_DWORD: u32 = 0x0000_0018;
@@ -440,6 +443,11 @@ impl State {
         (v as i64 * 96 / self.dpi as i64) as i32
     }
 
+    /// The background sync works on its own: ask it how it stands.
+    fn look_at_auto(&mut self) {
+        self.model.auto = Some(crate::auto::read(&flint_core::cache::default_dir()));
+    }
+
     /// What a job needs. `None` when it needs a library and there is none; the jobs that never
     /// read the library run with an empty path they never look at.
     fn settings(&mut self, job: Job) -> Option<Settings> {
@@ -464,6 +472,8 @@ impl State {
         s.music_center = self.model.music_center.clone();
         s.restore_name = self.model.restore_pick.and_then(|i| self.model.player.backups.get(i).cloned());
         s.net_edit = self.model.net_edit.clone();
+        s.auto_on = self.model.auto.as_ref().is_some_and(|a| !a.on);
+        s.player_address = self.model.player_address.clone();
         s.likes = flint_core::likes::Options {
             direction: self.model.likes_way,
             add_only: self.model.likes_add_only,
@@ -983,6 +993,7 @@ unsafe extern "system" fn wnd_proc(hwnd: Hwnd, msg: u32, w: Wparam, l: Lparam) -
                 match msg {
                     WM_LBUTTONDOWN => {
                         state.down = over;
+                        repaint |= state.model.kbd.take().is_some();
                         // A press on nothing takes the caret out of a field, as it does anywhere else.
                         if over.is_none() && state.model.focus.take().is_some() {
                             repaint = true;
@@ -1087,12 +1098,37 @@ unsafe extern "system" fn wnd_proc(hwnd: Hwnd, msg: u32, w: Wparam, l: Lparam) -
                         }
                     });
                 }
+            } else if code == 0x09 || code == 0x0D || code == 0x20 {
+                // Tab moves the ring; Enter and Space press what has it. In a field, Enter and
+                // Space stay the field's.
+                let shift = GetKeyState(VK_SHIFT) < 0;
+                let (pressed, job) = STATE.with(|st| {
+                    let mut b = st.borrow_mut();
+                    let Some(state) = b.as_mut() else { return (None, None) };
+                    let (w, h) = state.size;
+                    let m = &mut state.model;
+                    if code == 0x09 {
+                        crate::step(m, w, h, shift);
+                        (None, None)
+                    } else if m.focus.is_some() {
+                        let k = if code == 0x0D { Key::Enter } else { Key::Char(' ') };
+                        let job = crate::key(m, k);
+                        save_prefs(m);
+                        (None, job)
+                    } else {
+                        (crate::target(m, w, h), None)
+                    }
+                });
+                if let Some(id) = pressed {
+                    press(hwnd, id);
+                }
+                if let Some(job) = job {
+                    launch(hwnd, job);
+                }
             } else {
                 let k = match code {
                     0x08 => Some(Key::Backspace),
                     0x7F => Some(Key::Clear), // Ctrl+Backspace
-                    0x0D => Some(Key::Enter),
-                    0x09 => Some(Key::Tab),
                     0x1B => Some(Key::Escape),
                     c if c < 0x20 => None,
                     c => char::from_u32(c).map(Key::Char),
@@ -1125,6 +1161,18 @@ unsafe extern "system" fn wnd_proc(hwnd: Hwnd, msg: u32, w: Wparam, l: Lparam) -
                 None => DefWindowProcW(hwnd, msg, w, l),
             }
         }
+        // Back in front: the background sync may have copied since.
+        WM_ACTIVATE => {
+            if w & 0xffff != 0 {
+                STATE.with(|st| {
+                    if let Some(state) = st.borrow_mut().as_mut() {
+                        state.look_at_auto();
+                    }
+                });
+                InvalidateRect(hwnd, std::ptr::null(), 0);
+            }
+            DefWindowProcW(hwnd, msg, w, l)
+        }
         WM_JOB => {
             let open = STATE.with(|st| st.borrow_mut().as_mut().map(drain).unwrap_or_default());
             for url in open {
@@ -1146,6 +1194,7 @@ unsafe extern "system" fn wnd_proc(hwnd: Hwnd, msg: u32, w: Wparam, l: Lparam) -
                     let result = shared.result.lock().unwrap().take();
                     let result = result.unwrap_or_else(|| Err("the job ended without saying how".into()));
                     failed = crate::finished(&mut state.model, job, result);
+                    state.look_at_auto();
                 }
                 (open, failed, state.closing && state.workers.is_empty())
             });
@@ -1258,23 +1307,34 @@ pub fn run_with(pref: Option<bool>) -> Result<(), String> {
         }
 
         let dpi = GetDpiForWindow(hwnd).max(96);
-        let fonts = [Face::Title, Face::Figure, Face::Path, Face::Small, Face::Body, Face::Strong, Face::Mono]
-            .into_iter()
-            .map(|f| {
-                let name = wide(if f.mono() { "Consolas" } else { "Segoe UI" });
-                let height = -(f.px() as i64 * dpi as i64 / 96) as i32;
-                let weight = if f.bold() { 600 } else { 400 };
-                const CLEARTYPE_QUALITY: u32 = 5;
-                let h = CreateFontW(height, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, CLEARTYPE_QUALITY, 0, name.as_ptr());
-                (f, h)
-            })
-            .collect();
+        let fonts = [
+            Face::Title,
+            Face::Head,
+            Face::Heading,
+            Face::Figure,
+            Face::Path,
+            Face::Small,
+            Face::Body,
+            Face::Strong,
+            Face::Mono,
+        ]
+        .into_iter()
+        .map(|f| {
+            let name = wide(if f.mono() { "Consolas" } else { "Segoe UI" });
+            let height = -(f.px() as i64 * dpi as i64 / 96) as i32;
+            let weight = if f.bold() { 600 } else { 400 };
+            const CLEARTYPE_QUALITY: u32 = 5;
+            let h = CreateFontW(height, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, CLEARTYPE_QUALITY, 0, name.as_ptr());
+            (f, h)
+        })
+        .collect();
 
         // The window opens where it was left: folders, switches and theme from `gui.conf`.
         let mut model = Model::new();
         crate::prefs::load(&mut model, &crate::prefs::path());
         model.cache_dir = flint_core::cache::default_dir().display().to_string();
         look_for_sensme_tools(&mut model);
+        model.auto = Some(crate::auto::read(&flint_core::cache::default_dir()));
         model.lastfm = crate::lastfm_facts(&flint_core::lastfm::Credentials::load());
         let pref = pref.or(match model.theme {
             ThemePref::Dark => Some(true),
@@ -1304,7 +1364,17 @@ pub fn run_with(pref: Option<bool>) -> Result<(), String> {
         // for this display now; the WM_SIZE this sends also records the real client size.
         let scaled = |v: i32| (v as i64 * dpi as i64 / 96) as i32;
         const SWP_NOMOVE_NOZORDER: u32 = 0x0002 | 0x0004;
-        SetWindowPos(hwnd, std::ptr::null_mut(), 0, 0, scaled(W + 24), scaled(H + 48), SWP_NOMOVE_NOZORDER);
+        // No bigger than the desktop's work area: a small laptop at 150 % has less room than the
+        // window would like, and a window that opens with its foot under the taskbar looks broken.
+        let mut work = RectW::default();
+        const SPI_GETWORKAREA: u32 = 0x0030;
+        let fit = if SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut work as *mut RectW).cast(), 0) != 0 {
+            (work.right - work.left, work.bottom - work.top)
+        } else {
+            (i32::MAX, i32::MAX)
+        };
+        let (cx, cy) = (scaled(W + 24).min(fit.0), scaled(H + 48).min(fit.1));
+        SetWindowPos(hwnd, std::ptr::null_mut(), 0, 0, cx, cy, SWP_NOMOVE_NOZORDER);
 
         SetWindowTextW(hwnd, title.as_ptr());
         set_caption_dark(hwnd, pref.unwrap_or_else(system_prefers_dark));

@@ -74,6 +74,10 @@ pub struct Settings {
     /// The backup Restore puts back, by its folder name.
     pub restore_name: Option<String>,
     pub net_edit: Option<crate::NetEdit>,
+    /// Settings ▸ Sync by itself: turn it on, or off.
+    pub auto_on: bool,
+    /// The share's address as typed. It holds the share's code: never logged.
+    pub player_address: String,
 }
 
 impl Settings {
@@ -105,6 +109,8 @@ impl Settings {
             player_sends: false,
             restore_name: None,
             net_edit: None,
+            auto_on: false,
+            player_address: String::new(),
         }
     }
 }
@@ -173,6 +179,7 @@ pub enum Update {
 pub fn run(job: Job, s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(Update)) -> Result<String, String> {
     match job {
         Job::Mood(t) => crate::moods::run(t, s, cancel, emit),
+        Job::Auto => crate::auto::job(s),
         Job::Plan => sync_job(s, false, cancel, emit),
         Job::Apply => sync_job(s, true, cancel, emit),
         Job::Scan => scan_job(s, cancel, emit),
@@ -206,7 +213,7 @@ pub fn run(job: Job, s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(Upd
 fn player_net_job(s: &Settings, emit: &mut dyn FnMut(Update)) -> Result<String, String> {
     use crate::NetEdit;
     use flint_core::player_net as pn;
-    let root = s.internal.as_deref().ok_or("choose the player's internal memory on the Sync page")?;
+    let root = s.internal.as_deref().ok_or("choose the player's internal memory on Home first")?;
     let said = match s.net_edit.clone().ok_or("nothing to change")? {
         NetEdit::Read => "Read the player's Wi-Fi and radio".into(),
         NetEdit::Wifi(name, pass) => {
@@ -435,7 +442,7 @@ fn palettes_job(s: &Settings, send: bool, emit: &mut dyn FnMut(Update)) -> Resul
     let mut rows = compare(&pc, &player);
     let mut sent = 0;
     if send {
-        let dir = player_dir.ok_or("choose the player's internal memory on the Sync page first")?;
+        let dir = player_dir.ok_or("choose the player's internal memory on Home first")?;
         let src = s.palette_dir.as_ref().ok_or("choose the palettes folder first")?;
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         for file in to_send(&rows) {
@@ -1061,6 +1068,15 @@ fn check_job(s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(Update)) ->
     for f in &tag_problems {
         emit(Update::Log(format!("Tags: {}", f.line())));
     }
+    let more =
+        flint_core::lint::library_check(&s.library, &source, s.playlists.as_deref()).map_err(|e| e.to_string())?;
+    for f in &more {
+        emit(Update::Log(f.line()));
+    }
+    let more_note = match more.len() {
+        0 => String::new(),
+        n => format!(" {n} note(s) on covers, lyrics, duplicates and playlists in the log."),
+    };
     let tags_note = match tag_problems.len() {
         0 => String::new(),
         n => format!(" {n} tag problem(s) would show on the player — see the log."),
@@ -1117,10 +1133,12 @@ fn check_job(s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(Update)) ->
     emit(Update::Progress(Some(1.0)));
     Ok(match flagged {
         0 => format!(
-            "Checked {} FLACs; none look like anything but the lossless audio they claim.{tags_note}",
+            "Checked {} FLACs; none look like anything but the lossless audio they claim.{tags_note}{more_note}",
             checked.len()
         ),
-        n => format!("Checked {} FLACs; {n} are worth a closer look — see the log.{tags_note}", checked.len()),
+        n => {
+            format!("Checked {} FLACs; {n} are worth a closer look — see the log.{tags_note}{more_note}", checked.len())
+        }
     })
 }
 
@@ -1202,7 +1220,7 @@ fn pull_playlists_job(s: &Settings, emit: &mut dyn FnMut(Update)) -> Result<Stri
         return Err("choose the player's drive first".into());
     };
     let Some(folder) = &s.playlists else {
-        return Err("choose a playlists folder on the Sync page first: that is where they go".into());
+        return Err("choose a playlists folder under Settings first: that is where they go".into());
     };
     emit(Update::Progress(None));
     let to = folder.join(PULLED_FOLDER);

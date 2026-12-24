@@ -6,173 +6,33 @@
 //! and [`crate::svg`] writes them out as `<rect>`, `<text>` and `<polyline>` — so the SVG preview
 //! is not an artist's impression of the window, it is the same command list the window paints.
 //!
-//! The palette is Cinder's, because Flint is a tool for Cinder's device and the two are installed
-//! by the same person on the same afternoon: the ember accent (`#E0551B`) on a dark band over a
-//! light body, exactly as `installer/src/gui.rs` uses it. Unlike the installer, nothing here is a
-//! stock Windows control, so the light body is a choice rather than a constraint — the reason to
-//! keep it is that a file path is a long line of small text and dark-on-light is the easier read.
+//! The colours are in [`crate::colors`].
 
 use crate::{layout, Kind, Model, Rect};
 
-/// A colour in the order everyone writes one: `0xRRGGBB`. The Win32 backend reverses it, because
-/// `COLORREF` is `0x00BBGGRR` and that is the backend's problem, not this layer's.
-pub const fn rgb(r: u8, g: u8, b: u8) -> u32 {
-    ((r as u32) << 16) | ((g as u32) << 8) | (b as u32)
-}
-
-pub const fn r_of(c: u32) -> u8 {
-    (c >> 16) as u8
-}
-pub const fn g_of(c: u32) -> u8 {
-    (c >> 8) as u8
-}
-pub const fn b_of(c: u32) -> u8 {
-    c as u8
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct Theme {
-    pub bg: u32,
-    pub band: u32,
-    pub band_text: u32,
-    pub band_dim: u32,
-    pub panel: u32,
-    pub panel_border: u32,
-    /// The outline of a card with nothing in it yet, and of the empty log pane.
-    pub empty_border: u32,
-    pub text: u32,
-    pub heading: u32,
-    pub dim: u32,
-    pub placeholder: u32,
-    pub accent: u32,
-    pub accent_text: u32,
-    pub accent_down: u32,
-    /// What a volume already holds, in a meter. Graphite: it is real, and it is not this copy.
-    pub meter_have: u32,
-    pub button: u32,
-    pub button_border: u32,
-    pub button_text: u32,
-    pub check: u32,
-    pub disabled: u32,
-    pub disabled_text: u32,
-    pub trough: u32,
-    pub log_bg: u32,
-    pub log_border: u32,
-    pub log_text: u32,
-    pub rule: u32,
-    /// A tab that is not the page on show, and the count beside a tab's name.
-    pub tab_text: u32,
-    pub tab_count: u32,
-    /// Something wrong with a file (LOSSY, DAMAGED), something worth a look, and all clear.
-    pub warn: u32,
-    pub caution: u32,
-    pub ok: u32,
-}
-
-impl Theme {
-    pub const fn light() -> Theme {
-        Theme {
-            bg: rgb(0xF2, 0xF3, 0xF6),
-            band: rgb(0x1A, 0x18, 0x18),
-            band_text: rgb(0xF2, 0xEF, 0xEC),
-            band_dim: rgb(0x8E, 0x88, 0x84),
-            panel: rgb(0xFF, 0xFF, 0xFF),
-            panel_border: rgb(0xE3, 0xE4, 0xEA),
-            empty_border: rgb(0xD8, 0xD9, 0xE1),
-            text: rgb(0x19, 0x1A, 0x1E),
-            heading: rgb(0x3A, 0x3B, 0x44),
-            dim: rgb(0x5F, 0x60, 0x69),
-            placeholder: rgb(0x9A, 0x9C, 0xA6),
-            accent: rgb(0xE0, 0x55, 0x1B),
-            accent_text: rgb(0xFF, 0xFF, 0xFF),
-            accent_down: rgb(0xB8, 0x44, 0x15),
-            meter_have: rgb(0x3E, 0x3D, 0x45),
-            button: rgb(0xEC, 0xEC, 0xF1),
-            button_border: rgb(0xD3, 0xD4, 0xDC),
-            button_text: rgb(0x19, 0x1A, 0x1E),
-            check: rgb(0x2A, 0x2A, 0x31),
-            disabled: rgb(0xF0, 0xF0, 0xF3),
-            disabled_text: rgb(0xAF, 0xB0, 0xBA),
-            trough: rgb(0xE4, 0xE5, 0xEB),
-            log_bg: rgb(0x1A, 0x18, 0x18),
-            log_border: rgb(0x2A, 0x27, 0x27),
-            log_text: rgb(0xCF, 0xCB, 0xC7),
-            rule: rgb(0xDF, 0xDF, 0xE6),
-            tab_text: rgb(0xCF, 0xCB, 0xC7),
-            tab_count: rgb(0x8E, 0x88, 0x84),
-            warn: rgb(0xB3, 0x2E, 0x14),
-            caution: rgb(0xB3, 0x6B, 0x00),
-            ok: rgb(0x2E, 0x7D, 0x4F),
-        }
-    }
-
-    /// The same window after dark. Not an inversion: the light theme's band is already near-black,
-    /// so inverting it would leave the title bar lighter than the body it sits over. The band goes
-    /// DEEPER than the page instead, the greys stay warm (they share their hue with the ember, and
-    /// a neutral grey next to it reads blue), and the ember itself does not move — it means "the
-    /// next thing to do" in both themes, and a colour that changes with the theme cannot carry a
-    /// meaning.
-    pub const fn dark() -> Theme {
-        Theme {
-            bg: rgb(0x1B, 0x1A, 0x19),
-            band: rgb(0x0E, 0x0D, 0x0D),
-            band_text: rgb(0xF2, 0xEF, 0xEC),
-            band_dim: rgb(0x8E, 0x88, 0x84),
-            panel: rgb(0x23, 0x21, 0x20),
-            panel_border: rgb(0x33, 0x2F, 0x2D),
-            empty_border: rgb(0x3D, 0x39, 0x36),
-            text: rgb(0xED, 0xE9, 0xE5),
-            heading: rgb(0xCF, 0xC9, 0xC3),
-            dim: rgb(0x9A, 0x93, 0x8D),
-            placeholder: rgb(0x85, 0x7E, 0x77),
-            accent: rgb(0xE0, 0x55, 0x1B),
-            accent_text: rgb(0xFF, 0xFF, 0xFF),
-            accent_down: rgb(0xB8, 0x44, 0x15),
-            meter_have: rgb(0x7A, 0x73, 0x6C),
-            button: rgb(0x2B, 0x28, 0x26),
-            button_border: rgb(0x3D, 0x39, 0x36),
-            button_text: rgb(0xED, 0xE9, 0xE5),
-            check: rgb(0xE0, 0xDB, 0xD5),
-            disabled: rgb(0x20, 0x1E, 0x1D),
-            disabled_text: rgb(0x5A, 0x54, 0x4F),
-            trough: rgb(0x2E, 0x2B, 0x29),
-            log_bg: rgb(0x12, 0x11, 0x10),
-            log_border: rgb(0x2A, 0x27, 0x25),
-            log_text: rgb(0xCF, 0xCB, 0xC7),
-            rule: rgb(0x30, 0x2C, 0x2A),
-            tab_text: rgb(0xCF, 0xCB, 0xC7),
-            tab_count: rgb(0x8E, 0x88, 0x84),
-            warn: rgb(0xFF, 0x8A, 0x6A),
-            caution: rgb(0xE8, 0xA8, 0x4A),
-            ok: rgb(0x6C, 0xC7, 0x95),
-        }
-    }
-}
-
-impl Default for Theme {
-    fn default() -> Self {
-        Theme::light()
-    }
-}
+pub use crate::colors::{b_of, g_of, r_of, rgb, Theme};
 
 /// Which font a run of text is in. The backend maps these onto real faces; nothing above it names
 /// a font, so the SVG and the window agree about which text is big and which is monospaced without
 /// agreeing about what is installed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Face {
-    /// 20 px, semibold — the product name.
+    /// 22 px semibold — the product name, at the top of the rail.
     Title,
-    /// 22 px semibold — a number the user came here for. The largest thing on the window after
-    /// the wordmark, because "how much" is what a transfer is about.
+    /// 26 px semibold — the page's title, and on Home the answer itself.
+    Head,
+    /// 16 px semibold — a section's name.
+    Heading,
+    /// 22 px semibold — a count.
     Figure,
     /// 15 px — a path. One notch above the body text because it is the content of the window,
     /// not a description of it.
     Path,
-    /// 12 px — the strapline, the captions and the quiet prose.
+    /// 13 px — the captions and the quiet prose.
     Small,
     /// 14 px — everything else.
     Body,
-    /// 14 px semibold — a button, a section heading, a card's name.
+    /// 14 px semibold — a button, a card's name.
     Strong,
     /// 12 px monospaced — the log.
     Mono,
@@ -182,10 +42,11 @@ impl Face {
     /// Point size at 96 DPI.
     pub fn px(self) -> i32 {
         match self {
-            Face::Title => 20,
-            Face::Figure => 22,
+            Face::Title | Face::Figure => 22,
+            Face::Head => 26,
+            Face::Heading => 16,
             Face::Path => 15,
-            Face::Small => 12,
+            Face::Small => 13,
             Face::Body => 14,
             Face::Strong => 14,
             Face::Mono => 12,
@@ -193,7 +54,7 @@ impl Face {
     }
 
     pub fn bold(self) -> bool {
-        matches!(self, Face::Title | Face::Strong | Face::Figure)
+        matches!(self, Face::Title | Face::Head | Face::Heading | Face::Strong | Face::Figure)
     }
 
     pub fn mono(self) -> bool {
@@ -272,6 +133,15 @@ fn tone_color(t: &Theme, tone: crate::Tone) -> u32 {
     }
 }
 
+fn fill(rect: Rect, color: u32, radius: i32) -> Cmd {
+    Cmd::Rect { rect, fill: Some(color), border: None, radius }
+}
+
+/// A line of text from the left, cut at its end when it does not fit.
+fn text(rect: Rect, text: &str, color: u32, face: Face) -> Cmd {
+    Cmd::Text { rect, text: elide_end(text, face, rect.w), color, face, align: Align::Left }
+}
+
 /// Everything the window paints, in back-to-front order.
 pub fn commands(m: &Model, w: i32, h: i32, t: &Theme) -> Vec<Cmd> {
     let mut out = vec![Cmd::Rect {
@@ -284,85 +154,33 @@ pub fn commands(m: &Model, w: i32, h: i32, t: &Theme) -> Vec<Cmd> {
     for wid in layout(m, w, h) {
         let r = wid.rect;
         match &wid.kind {
-            Kind::Band => {
-                out.push(Cmd::Rect { rect: r, fill: Some(t.band), border: None, radius: 0 });
-                // The accent is a hairline under the band, which is the only place Flint's colour
-                // appears when nothing is running — a whole orange bar is a warning, not a brand.
-                out.push(Cmd::Rect {
-                    rect: Rect::new(r.x, r.bottom() - 3, r.w, 3),
-                    fill: Some(t.accent),
-                    border: None,
-                    radius: 0,
-                });
+            Kind::Rail => out.push(fill(r, t.rail, 0)),
+            Kind::Nav { active } => {
+                if *active {
+                    out.push(fill(r, t.selected, 8));
+                }
+                out.push(text(
+                    Rect::new(r.x + 12, r.y, r.w - 24, r.h),
+                    &wid.text,
+                    if *active { t.text } else { t.dim },
+                    Face::Heading,
+                ));
             }
-            Kind::Title => out.push(Cmd::Text {
-                rect: r,
-                text: wid.text.clone(),
-                color: t.band_text,
-                face: Face::Title,
-                align: Align::Left,
-            }),
-            Kind::Subtitle => out.push(Cmd::Text {
-                rect: r,
-                text: elide_end(&wid.text, Face::Small, r.w),
-                color: t.band_dim,
-                face: Face::Small,
-                align: Align::Left,
-            }),
-            Kind::Panel => {
-                out.push(Cmd::Rect { rect: r, fill: Some(t.panel), border: Some(t.panel_border), radius: 6 })
-            }
+            Kind::Title => out.push(text(r, &wid.text, t.text, Face::Title)),
+            Kind::Head => out.push(text(r, &wid.text, t.text, Face::Head)),
+            Kind::Heading => out.push(text(r, &wid.text, t.text, Face::Heading)),
+            Kind::Subtitle => out.push(text(r, &wid.text, t.dim, Face::Small)),
             // A card with a volume in it is a filled panel; one without is an outline on the page
-            // background. An empty slot should look empty — a white panel with a placeholder in it
-            // reads as something that failed to load.
+            // background. An empty slot should look empty — a panel with a placeholder in it reads
+            // as something that failed to load.
             Kind::Card { filled } => out.push(Cmd::Rect {
                 rect: r,
                 fill: Some(if *filled { t.panel } else { t.bg }),
-                border: Some(if *filled { t.panel_border } else { t.empty_border }),
-                radius: 8,
+                border: (!*filled).then_some(t.border),
+                radius: 10,
             }),
-            Kind::Version => out.push(Cmd::Text {
-                rect: r,
-                text: wid.text.clone(),
-                color: t.band_dim,
-                face: Face::Small,
-                align: Align::Right,
-            }),
-            Kind::Heading => out.push(Cmd::Text {
-                rect: r,
-                text: wid.text.clone(),
-                color: t.heading,
-                face: Face::Strong,
-                align: Align::Left,
-            }),
-            Kind::Caption => out.push(Cmd::Text {
-                rect: r,
-                text: wid.text.clone(),
-                color: t.text,
-                face: Face::Strong,
-                align: Align::Left,
-            }),
-            Kind::Hint => out.push(Cmd::Text {
-                rect: r,
-                text: elide_end(&wid.text, Face::Small, r.w),
-                color: t.dim,
-                face: Face::Small,
-                align: Align::Left,
-            }),
-            Kind::Detail => out.push(Cmd::Text {
-                rect: r,
-                text: elide_end(&wid.text, Face::Small, r.w),
-                color: t.dim,
-                face: Face::Small,
-                align: Align::Right,
-            }),
-            Kind::Figure { warm } => out.push(Cmd::Text {
-                rect: r,
-                text: elide_end(&wid.text, Face::Figure, r.w),
-                color: if *warm { t.accent } else { t.text },
-                face: Face::Figure,
-                align: Align::Left,
-            }),
+            Kind::Caption => out.push(text(r, &wid.text, t.text, Face::Strong)),
+            Kind::Hint | Kind::Label => out.push(text(r, &wid.text, t.dim, Face::Small)),
             // Three lengths on one bar: what is on the volume already, what this copy would add,
             // and what would still be free. The accent is the middle one — the only part of the
             // picture this window is about to create.
@@ -389,33 +207,7 @@ pub fn commands(m: &Model, w: i32, h: i32, t: &Theme) -> Vec<Cmd> {
                     }
                 }
             }
-            // Outlined, never filled: these change nothing on the player, and a row of filled
-            // buttons next to the transfer's own would say they are the same kind of thing.
-            Kind::Tool { enabled } => {
-                out.push(Cmd::Rect {
-                    rect: r,
-                    fill: None,
-                    border: Some(if *enabled { t.button_border } else { t.disabled }),
-                    radius: 5,
-                });
-                out.push(Cmd::Text {
-                    rect: r,
-                    text: elide_end(&wid.text, Face::Body, r.w - 12),
-                    color: if *enabled { t.button_text } else { t.disabled_text },
-                    face: Face::Body,
-                    align: Align::Center,
-                });
-            }
-            Kind::Rule => {
-                out.push(Cmd::Rect { rect: Rect::new(r.x, r.y, r.w, 1), fill: Some(t.rule), border: None, radius: 0 })
-            }
-            Kind::Label => out.push(Cmd::Text {
-                rect: r,
-                text: wid.text.clone(),
-                color: t.dim,
-                face: Face::Small,
-                align: Align::Left,
-            }),
+            Kind::Rule => out.push(fill(Rect::new(r.x, r.y, r.w, 1), t.rule, 0)),
             Kind::Value { placeholder } => out.push(Cmd::Text {
                 rect: r,
                 text: elide_start(&wid.text, Face::Path, r.w),
@@ -423,13 +215,16 @@ pub fn commands(m: &Model, w: i32, h: i32, t: &Theme) -> Vec<Cmd> {
                 face: Face::Path,
                 align: Align::Left,
             }),
-            Kind::Button { primary, enabled } => {
-                let (fill, border, ink) = match (*primary, *enabled) {
-                    (_, false) => (t.disabled, t.button_border, t.disabled_text),
-                    (true, true) => (t.accent, t.accent, t.accent_text),
-                    (false, true) => (t.button, t.button_border, t.button_text),
+            // Only the next step is filled with the accent; everything else is a quiet filled
+            // shape, and one that cannot be pressed is barely there.
+            Kind::Button { enabled, .. } | Kind::Tool { enabled } => {
+                let primary = matches!(wid.kind, Kind::Button { primary: true, .. });
+                let (bg, ink) = match (primary, *enabled) {
+                    (_, false) => (t.disabled, t.disabled_text),
+                    (true, true) => (t.accent, t.accent_text),
+                    (false, true) => (t.button, t.text),
                 };
-                out.push(Cmd::Rect { rect: r, fill: Some(fill), border: Some(border), radius: 5 });
+                out.push(fill(r, bg, 8));
                 out.push(Cmd::Text {
                     rect: r,
                     text: elide_end(&wid.text, Face::Strong, r.w - 12),
@@ -448,13 +243,13 @@ pub fn commands(m: &Model, w: i32, h: i32, t: &Theme) -> Vec<Cmd> {
                 out.push(Cmd::Rect {
                     rect: b,
                     fill: Some(if *on { ink } else { t.panel }),
-                    border: Some(if *on { ink } else { t.button_border }),
-                    radius: 3,
+                    border: Some(if *on { ink } else { t.dim }),
+                    radius: 4,
                 });
                 if *on {
                     out.push(Cmd::Poly {
                         points: vec![(b.x + 4, b.y + 8), (b.x + 7, b.y + 11), (b.x + 12, b.y + 5)],
-                        color: t.accent_text,
+                        color: t.bg,
                         width: 2,
                     });
                 }
@@ -483,16 +278,8 @@ pub fn commands(m: &Model, w: i32, h: i32, t: &Theme) -> Vec<Cmd> {
                     }
                 }
             }
-            Kind::Status => out.push(Cmd::Text {
-                rect: r,
-                text: elide_end(&wid.text, Face::Body, r.w),
-                color: t.dim,
-                face: Face::Body,
-                align: Align::Left,
-            }),
-            Kind::LogPane => {
-                out.push(Cmd::Rect { rect: r, fill: Some(t.log_bg), border: Some(t.log_border), radius: 6 })
-            }
+            Kind::Status => out.push(text(r, &wid.text, t.dim, Face::Body)),
+            Kind::LogPane => out.push(fill(r, t.log_bg, 10)),
             Kind::LogLine => out.push(Cmd::Text {
                 rect: r,
                 text: elide_start(&wid.text, Face::Mono, r.w),
@@ -500,58 +287,37 @@ pub fn commands(m: &Model, w: i32, h: i32, t: &Theme) -> Vec<Cmd> {
                 face: Face::Mono,
                 align: Align::Left,
             }),
-            // The page on show is a tab in the PAGE's colour, so it reads as the top of the sheet
-            // below it; the others are text on the band.
+            // A page's sections are words; the one on show is in the ink and underlined.
             Kind::Tab { active, count } => {
+                let words = if count.is_empty() { wid.text.clone() } else { format!("{}  {count}", wid.text) };
+                out.push(Cmd::Text {
+                    rect: r,
+                    text: words.clone(),
+                    color: if *active { t.text } else { t.dim },
+                    face: Face::Strong,
+                    align: Align::Center,
+                });
                 if *active {
-                    out.push(Cmd::Rect { rect: r, fill: Some(t.bg), border: None, radius: 5 });
-                }
-                let ink = if *active { t.text } else { t.tab_text };
-                if count.is_empty() {
-                    out.push(Cmd::Text {
-                        rect: r,
-                        text: wid.text.clone(),
-                        color: ink,
-                        face: Face::Strong,
-                        align: Align::Center,
-                    });
-                } else {
-                    // Label then count, centred as a pair.
-                    let lw = (wid.text.chars().count() as f32 * Face::Strong.advance()) as i32;
-                    let cw = (count.chars().count() as f32 * Face::Small.advance()) as i32;
-                    let x0 = r.x + (r.w - lw - 6 - cw).max(0) / 2;
-                    out.push(Cmd::Text {
-                        rect: Rect::new(x0, r.y, lw + 2, r.h),
-                        text: wid.text.clone(),
-                        color: ink,
-                        face: Face::Strong,
-                        align: Align::Left,
-                    });
-                    out.push(Cmd::Text {
-                        rect: Rect::new(x0 + lw + 6, r.y, cw + 4, r.h),
-                        text: count.clone(),
-                        color: if *active { t.dim } else { t.tab_count },
-                        face: Face::Small,
-                        align: Align::Left,
-                    });
+                    let lw = crate::text_w(Face::Strong, &words).min(r.w);
+                    out.push(fill(Rect::new(r.x + (r.w - lw) / 2, r.bottom() + 2, lw, 2), t.check, 0));
                 }
             }
             Kind::Segment { on } => {
                 out.push(Cmd::Rect {
                     rect: r,
                     fill: Some(if *on { t.check } else { t.panel }),
-                    border: Some(if *on { t.check } else { t.button_border }),
+                    border: Some(if *on { t.check } else { t.border }),
                     radius: 0,
                 });
                 out.push(Cmd::Text {
                     rect: r,
                     text: wid.text.clone(),
-                    color: if *on { t.panel } else { t.button_text },
+                    color: if *on { t.bg } else { t.text },
                     face: Face::Strong,
                     align: Align::Center,
                 });
             }
-            Kind::Stat { tone, .. } => out.push(Cmd::Text {
+            Kind::Stat { tone } => out.push(Cmd::Text {
                 rect: r,
                 text: elide_end(&wid.text, Face::Figure, r.w),
                 color: tone_color(t, *tone),
@@ -571,7 +337,7 @@ pub fn commands(m: &Model, w: i32, h: i32, t: &Theme) -> Vec<Cmd> {
                 out.push(Cmd::Rect {
                     rect: Rect::new(r.x, r.y, cw * cells.len() as i32, r.h),
                     fill: None,
-                    border: Some(t.button_border),
+                    border: Some(t.border),
                     radius: 0,
                 });
             }
@@ -583,8 +349,8 @@ pub fn commands(m: &Model, w: i32, h: i32, t: &Theme) -> Vec<Cmd> {
                 out.push(Cmd::Rect {
                     rect: r,
                     fill: Some(if *enabled { t.panel } else { t.disabled }),
-                    border: Some(if *focused { t.check } else { t.button_border }),
-                    radius: 5,
+                    border: Some(if *focused { t.check } else { t.border }),
+                    radius: 8,
                 });
                 let inner = Rect::new(r.x + 10, r.y, r.w - 20, r.h);
                 if wid.text.is_empty() && !focused {
@@ -620,18 +386,13 @@ pub fn commands(m: &Model, w: i32, h: i32, t: &Theme) -> Vec<Cmd> {
             }
             // A card that is a choice: the chosen one is outlined twice in the ink.
             Kind::Pick { on } => {
-                out.push(Cmd::Rect {
-                    rect: r,
-                    fill: Some(t.panel),
-                    border: Some(if *on { t.check } else { t.panel_border }),
-                    radius: 8,
-                });
+                out.push(Cmd::Rect { rect: r, fill: Some(t.panel), border: on.then_some(t.check), radius: 10 });
                 if *on {
                     out.push(Cmd::Rect {
                         rect: Rect::new(r.x + 1, r.y + 1, r.w - 2, r.h - 2),
                         fill: None,
                         border: Some(t.check),
-                        radius: 7,
+                        radius: 9,
                     });
                 }
             }
@@ -649,6 +410,16 @@ pub fn commands(m: &Model, w: i32, h: i32, t: &Theme) -> Vec<Cmd> {
                     color: tone_color(t, *tone),
                     face,
                     align: Align::Left,
+                });
+            }
+        }
+        if wid.id != crate::Id::None && m.kbd == Some(wid.id) {
+            for grow in [2, 3] {
+                out.push(Cmd::Rect {
+                    rect: Rect::new(r.x - grow, r.y - grow, r.w + 2 * grow, r.h + 2 * grow),
+                    fill: None,
+                    border: Some(t.check),
+                    radius: 8 + grow,
                 });
             }
         }
@@ -722,7 +493,7 @@ mod tests {
             commands(m, W, H, &t)
                 .into_iter()
                 .filter_map(|c| match c {
-                    Cmd::Rect { fill: Some(f), radius: 5, .. } => Some(f),
+                    Cmd::Rect { fill: Some(f), radius: 8, .. } => Some(f),
                     _ => None,
                 })
                 .collect()
@@ -738,8 +509,7 @@ mod tests {
         );
     }
 
-    /// While a job runs, the only things drawn in the accent are the band's hairline and the
-    /// progress fill. Every control is drawn refused, because every control IS refused — the pair
+    /// While a job runs, the only thing drawn in the accent is the progress fill. Every control is drawn refused, because every control IS refused — the pair
     /// to `hit()` returning `None` for all of them.
     #[test]
     fn a_busy_window_has_no_live_looking_control() {
@@ -752,15 +522,13 @@ mod tests {
                 if f != t.accent {
                     continue;
                 }
-                let hairline = rect.h == 3 && rect.y < 64;
-                let progress = rect.h == 8;
-                assert!(hairline || progress, "something is drawn live while a job runs: {rect:?} radius {radius}");
+                assert!(rect.h == 8, "something is drawn live while a job runs: {rect:?} radius {radius}");
             }
         }
         // …and every control really is refused, so the two agree.
         for wid in layout(&m, W, H) {
-            // Tabs stay live: looking at another page while a copy runs starts and stops nothing.
-            if wid.id == crate::Id::Stop || wid.id == crate::Id::None || matches!(wid.id, crate::Id::Tab(_)) {
+            // Looking at another page while a copy runs starts and stops nothing.
+            if matches!(wid.id, crate::Id::Stop | crate::Id::None | crate::Id::Tab(_) | crate::Id::Place(_)) {
                 continue;
             }
             let cx = wid.rect.x + wid.rect.w / 2;
@@ -785,6 +553,7 @@ mod tests {
     fn the_tick_is_inside_the_box_and_only_when_on() {
         let t = Theme::light();
         let mut m = ready();
+        m.tab = crate::Tab::Setup;
         m.sensme = true;
         m.extras = false;
         let polys: Vec<Vec<(i32, i32)>> = commands(&m, W, H, &t)
@@ -887,7 +656,6 @@ mod tests {
         let mut theming = m.clone();
         theming.volumes[0] = Some("/player".into());
         theming.themes = crate::themes::Themes {
-            open: true,
             read: true,
             items: vec![flint_core::theme::SharedTheme { id: "moss".into(), ..Default::default() }],
             ..Default::default()
@@ -905,11 +673,11 @@ mod tests {
         edited.restore_pick = Some(0);
         // On the player ▸ Wi-Fi and radio, with a network typed in.
         let mut radio = m.clone();
-        radio.player_net_view = true;
         radio.wifi_name = "Home".into();
         // Moods ▸ Set up, drawn only until the model is downloaded.
         let mut unready = m.clone();
         unready.needs_setup = true;
+        unready.auto = Some(crate::Auto { on: true, status: String::new() });
         let mut ids = ids;
         for model in [&signed_in, &no_session, &typing, &editing, &shopping, &theming, &edited, &radio, &unready] {
             for t in crate::Tab::ALL {

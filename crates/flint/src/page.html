@@ -5,129 +5,124 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flint</title>
 <style>
-/* The Windows window's palette: a near-black band, warm greys, one ember for "the next thing to do". */
+/* The Windows window's colours (flint-gui/src/colors.rs): Cinder's ground, ink and one orange,
+   which marks the next step of a copy and nothing else. */
 :root {
-  --bg: #F2F3F6; --band: #1A1818; --band-text: #F2EFEC; --band-dim: #8E8884;
-  --panel: #FFFFFF; --border: #E3E4EA; --text: #191A1E; --heading: #3A3B44; --dim: #5F6069;
-  --accent: #E0551B; --accent-down: #B8441A; --button: #ECECF1; --button-border: #D3D4DC;
-  --field: #FFFFFF; --log-bg: #1A1818; --log-text: #CFCBC7; --warn: #B32E14; --ok: #2E7D4F;
+  --bg: #F6F3EE; --rail: #ECE8E1; --panel: #FFFFFF; --selected: #DBD5C9; --border: #CFC8BB; --rule: #E2DDD3;
+  --text: #1C1A17; --dim: #5B564E; --accent: #F4651F; --accent-text: #1A0A02; --button: #E4DFD5;
+  --log-bg: #FFFFFF; --log-text: #46423B;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1B1A19; --band: #0E0D0D; --panel: #232120; --border: #332F2D; --text: #EDE9E5;
-    --heading: #CFC9C3; --dim: #9A938D; --button: #2B2826; --button-border: #3D3936;
-    --field: #1B1A19; --log-bg: #121110; --warn: #E0664A; --ok: #5DBB83;
+    --bg: #0D0C0B; --rail: #151311; --panel: #171513; --selected: #2B2620; --border: #3A352E; --rule: #221F1B;
+    --text: #ECE7DF; --dim: #9D978F; --button: #26221E; --log-bg: #151311; --log-text: #B9B3AA;
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text);
-  font: 15px/1.5 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif; }
-header { background: var(--band); color: var(--band-text); padding: 14px 24px;
-  display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-header h1 { font-size: 17px; font-weight: 600; margin: 0; letter-spacing: .01em; }
-#status { color: var(--band-dim); flex: 1; }
-#status.busy { color: var(--band-text); }
+body { margin: 0; background: var(--bg); color: var(--text); display: grid; grid-template-columns: 184px minmax(0, 1fr);
+  min-height: 100vh; font: 15px/1.5 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif; }
+#rail { background: var(--rail); padding: 16px 10px; display: flex; flex-direction: column; gap: 6px;
+  position: sticky; top: 0; height: 100vh; }
+#rail h1 { font-size: 22px; font-weight: 600; margin: 0 12px 18px; }
+#rail button { font-family: inherit; font-size: 16px; font-weight: 600; text-align: left; background: none; border: 0;
+  border-radius: 8px; padding: 9px 12px; color: var(--dim); cursor: pointer; }
+#rail button[aria-current="page"] { background: var(--selected); color: var(--text); }
+#page { padding: 18px 24px 32px; min-width: 0; }
+header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; min-height: 40px; }
+#title { font-size: 26px; font-weight: 600; margin: 0; flex: 1; }
+#status { color: var(--dim); }
+#status.busy { color: var(--text); }
 #status.busy::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
   background: var(--accent); margin-right: 8px; vertical-align: 1px; animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .3; } }
-#stop { background: transparent; color: var(--band-text); border-color: var(--band-dim); }
-main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 40px;
-  display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
-@media (max-width: 880px) { main { grid-template-columns: minmax(0, 1fr); } }
-nav { display: flex; gap: 4px; margin: 20px 0 12px; flex-wrap: wrap; }
-nav button { background: none; border: 0; padding: 8px 12px; border-radius: 6px; color: var(--dim);
-  font: inherit; cursor: pointer; }
-nav button[aria-selected="true"] { color: var(--text); background: var(--panel); box-shadow: inset 0 -2px 0 var(--accent); }
-.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 20px; }
-.panel[hidden] { display: none; }
+#tabs { display: flex; gap: 20px; flex-wrap: wrap; border-bottom: 1px solid var(--rule); margin: 8px 0 16px; }
+#tabs:empty { border: 0; margin: 0 0 14px; }
+#tabs button { font: inherit; font-weight: 600; background: none; border: 0; border-bottom: 2px solid transparent;
+  padding: 8px 0 6px; color: var(--dim); cursor: pointer; }
+#tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--text); }
+main { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+[data-panel][hidden] { display: none; }
+.panel { background: var(--panel); border-radius: 10px; padding: 18px 20px; }
 .panel + .panel { margin-top: 12px; }
-h2 { font-size: 15px; font-weight: 600; color: var(--heading); margin: 0 0 4px; }
+h2 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
 p { margin: 0 0 10px; }
 .dim { color: var(--dim); }
-a { color: var(--accent); }
-.btn { font: inherit; border-radius: 6px; padding: 7px 14px; cursor: pointer;
-  border: 1px solid var(--button-border); background: var(--button); color: var(--text); }
-.btn.go { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-.btn.go:active { background: var(--accent-down); }
-.btn:disabled { opacity: .45; cursor: not-allowed; }
-.btn:focus-visible, nav button:focus-visible, input:focus-visible, select:focus-visible {
-  outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: var(--text); }
+.btn { font: inherit; font-weight: 600; border-radius: 8px; border: 0; padding: 7px 16px; cursor: pointer;
+  background: var(--button); color: var(--text); }
+.btn.go { background: var(--accent); color: var(--accent-text); }
+.btn:disabled { background: var(--button); color: var(--text); opacity: .4; cursor: not-allowed; }
+.btn:focus-visible, #rail button:focus-visible, #tabs button:focus-visible, input:focus-visible,
+select:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
 .row .dim { font-size: 13.5px; }
 .grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 12px; align-items: center; margin-top: 10px; }
-.grid label { color: var(--heading); }
-input[type=text], input[type=password], input[type=number], select { font: inherit; padding: 6px 8px; border-radius: 6px;
-  border: 1px solid var(--button-border); background: var(--field); color: var(--text); width: 100%; min-width: 0; }
+input[type=text], input[type=password], input[type=number], select { font: inherit; padding: 6px 10px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text); width: 100%; min-width: 0; }
 input[type=number] { width: 8em; }
+input[type=checkbox] { accent-color: var(--text); }
 .check { display: block; margin-top: 8px; padding-left: 26px; text-indent: -26px; }
 .check input { width: 18px; margin: 0 8px 0 0; vertical-align: -2px; }
 .folders .grid { grid-template-columns: max-content minmax(0, 1fr) max-content; }
 .folders .hint { grid-column: 2 / -1; font-size: 13.5px; margin-top: -4px; }
-@media (max-width: 560px) {
+#log { background: var(--log-bg); color: var(--log-text); border-radius: 10px; padding: 14px 16px; margin: 0;
+  font: 12.5px/1.55 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; white-space: pre-wrap;
+  word-break: break-word; min-height: 360px; max-height: calc(100vh - 40px); overflow: auto; position: sticky; top: 20px; }
+@media (max-width: 1100px) {
+  main { grid-template-columns: minmax(0, 1fr); }
+  #log { position: static; min-height: 160px; max-height: 320px; }
+}
+@media (max-width: 640px) {
+  body { grid-template-columns: minmax(0, 1fr); }
+  #rail { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; }
+  #rail h1 { margin: 0 8px; }
   .grid, .folders .grid { grid-template-columns: minmax(0, 1fr); }
   .folders .hint { grid-column: auto; }
 }
-#log { background: var(--log-bg); color: var(--log-text); border-radius: 8px; padding: 14px 16px; margin: 0;
-  font: 12.5px/1.55 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; white-space: pre-wrap;
-  word-break: break-word; min-height: 360px; max-height: calc(100vh - 120px); overflow: auto; position: sticky; top: 20px; }
 @media (prefers-reduced-motion: reduce) { #status.busy::before { animation: none; } }
 </style>
 </head>
 <body>
+<nav id="rail" aria-label="Places"><h1>Flint</h1></nav>
+<div id="page">
 <header>
-  <h1>Flint</h1>
+  <h2 id="title">Home</h2>
   <span id="status" role="status" aria-live="polite">Ready</span>
   <button class="btn" id="stop" hidden>Stop</button>
 </header>
+<div id="tabs" role="tablist"></div>
 <main>
   <div>
-    <section class="panel folders">
-      <h2>Your folders</h2>
-      <p class="dim">Every job below uses these, and they are remembered.</p>
-      <div class="grid">
-        <label for="library">Music library</label>
-        <input type="text" id="library" data-keep placeholder="/home/you/Music" spellcheck="false">
-        <span></span>
-        <label for="player">The player</label>
-        <input type="text" id="player" data-keep list="found" placeholder="Where the Walkman is mounted" spellcheck="false">
-        <button class="btn" id="find">Find it</button>
-        <span class="dim hint" id="found-hint"></span>
-        <label for="card">Its SD card</label>
-        <input type="text" id="card" data-keep list="found" placeholder="Optional" spellcheck="false">
-        <span></span>
-        <label for="playlists">Playlists</label>
-        <input type="text" id="playlists" data-keep placeholder="Optional: a folder of .m3u8 or MusicBee playlists" spellcheck="false">
-        <span></span>
-      </div>
-      <datalist id="found"></datalist>
-    </section>
-
-    <nav role="tablist">
-      <button role="tab" aria-selected="true" data-tab="sync">Sync</button>
-      <button role="tab" aria-selected="false" data-tab="player-tab">On the player</button>
-      <button role="tab" aria-selected="false" data-tab="check-tab">Check</button>
-      <button role="tab" aria-selected="false" data-tab="likes-tab">Likes &amp; plays</button>
-      <button role="tab" aria-selected="false" data-tab="settings">Settings</button>
-    </nav>
-
+    <!-- Home: what is copied, from where to where. -->
     <div data-panel="sync">
+      <section class="panel folders">
+        <h2>From and to</h2>
+        <p class="dim">Every page uses these, and they are remembered.</p>
+        <div class="grid">
+          <label for="library">Music folder</label>
+          <input type="text" id="library" data-keep placeholder="/home/you/Music" spellcheck="false">
+          <span></span>
+          <label for="player">The player</label>
+          <input type="text" id="player" data-keep list="found" placeholder="Where the Walkman is mounted" spellcheck="false">
+          <button class="btn" id="find">Find it</button>
+          <span class="dim hint" id="found-hint"></span>
+          <label for="card">Its memory card</label>
+          <input type="text" id="card" data-keep list="found" placeholder="Optional" spellcheck="false">
+          <span></span>
+        </div>
+        <datalist id="found"></datalist>
+      </section>
       <section class="panel">
-        <h2>Copy the library to the player</h2>
+        <h2>Copy your music to the player</h2>
         <p>Show what would happen first: it lists what would be copied and removed, and changes nothing.
           Copy then does exactly that. Flint writes into the <code>MUSIC</code> folder of the player and the card.</p>
         <div class="grid">
-          <label for="gb0">Player limit</label>
-          <span><input type="number" id="gb0" data-keep min="0" step="0.5" placeholder="Free space"> GB</span>
-          <label for="gb1">Card limit</label>
-          <span><input type="number" id="gb1" data-keep min="0" step="0.5" placeholder="Free space"> GB</span>
           <label for="also">Also remove</label>
           <input type="text" id="also" data-keep placeholder="Folders or playlists, separated by commas; * for all" spellcheck="false">
         </div>
-        <label class="check"><input type="checkbox" id="sensme" data-keep checked> Give the copies SensMe channels (from <b>Scan</b>, or Music Center's tags)</label>
-        <label class="check"><input type="checkbox" id="extras" data-keep checked> Copy covers, lyrics and other files beside the music</label>
         <div class="row" data-cmd="sync">
-          <button class="btn" data-do="look">Show what would happen</button>
-          <button class="btn go" data-do="apply">Copy to the player</button>
+          <button class="btn go" data-do="look">Show what would happen</button>
+          <button class="btn" data-do="apply">Copy to the player</button>
           <span class="dim" data-why></span>
         </div>
       </section>
@@ -142,90 +137,35 @@ input[type=number] { width: 8em; }
           <label for="no">Keep both</label><input type="text" id="no" placeholder="Numbers, or all" spellcheck="false">
         </div>
         <div class="row" data-cmd="shared">
-          <button class="btn go" data-do="once">Look, and save what is filled in</button>
+          <button class="btn" data-do="once">Look, and save what is filled in</button>
         </div>
       </section>
     </div>
 
-    <div data-panel="player-tab" hidden>
+    <div data-panel="check" hidden>
       <section class="panel">
-        <h2>Back up the player's data</h2>
-        <p>The playlists, likes, ratings, play counts, settings, palettes and play log made on the player,
-          into Flint's data folder. Not the music.</p>
-        <div class="row" data-cmd="backup"><button class="btn go" data-do="once">Back up</button></div>
+        <h2>Is it really lossless?</h2>
+        <p>Looks for FLAC files made from MP3s or other lossy files, and fake high resolution.</p>
+        <label class="check"><input type="checkbox" id="check-all" data-keep> List every file, not only the doubtful ones</label>
+        <label class="check"><input type="checkbox" id="check-verbose"> Show the measurements</label>
+        <div class="row" data-cmd="check"><button class="btn" data-do="once">Check the library</button></div>
       </section>
       <section class="panel">
-        <h2>Put a backup back</h2>
-        <p>Copies the player as it is first, so a restore can be undone too.</p>
-        <div class="grid">
-          <label for="backup-name">Backup</label>
-          <input type="text" id="backup-name" placeholder="Empty: the newest. Show what would happen lists them all" spellcheck="false">
-        </div>
-        <div class="row" data-cmd="restore">
-          <button class="btn" data-do="look">Show what would happen</button>
-          <button class="btn go" data-do="apply">Restore</button>
-          <span class="dim" data-why></span>
-        </div>
-      </section>
-      <section class="panel">
-        <h2>Wi-Fi and radio</h2>
-        <p>What a Cinder player with Wi-Fi reads from its internal memory. The player takes a network in
-          the next time Wi-Fi turns on; stations and the token are used straight away.</p>
-        <div class="grid">
-          <label for="wifi-name">Network</label>
-          <input type="text" id="wifi-name" placeholder="Network name" spellcheck="false">
-          <label for="wifi-pass">Password</label>
-          <input type="password" id="wifi-pass" placeholder="None if the network is open">
-          <label for="radio-add">Add a station</label>
-          <input type="text" id="radio-add" placeholder="Name | https://stream address" spellcheck="false">
-          <label for="radio-remove">Remove stations</label>
-          <input type="text" id="radio-remove" placeholder="Their numbers, as Show lists them" spellcheck="false">
-          <label for="lb-token">ListenBrainz token</label>
-          <input type="password" id="lb-token" placeholder="From listenbrainz.org/settings">
-        </div>
-        <div class="row" data-cmd="player">
-          <button class="btn" data-do="look">Show what is there</button>
-          <button class="btn go" data-do="save">Save to the player</button>
-        </div>
-      </section>
-      <section class="panel">
-        <h2>Play counts</h2>
-        <p>Tracks the player never counted get their plays from its scrobble log, and counts follow
-          albums that moved between the player and the card. A count the player has is never changed.</p>
-        <div class="row" data-cmd="stats">
-          <button class="btn" data-do="look">Show what would happen</button>
-          <button class="btn go" data-do="apply">Update the counts</button>
-          <span class="dim" data-why></span>
-        </div>
-      </section>
-      <section class="panel">
-        <h2>Playlists made on the player</h2>
-        <div class="grid">
-          <label for="pl-to">Save them in</label>
-          <input type="text" id="pl-to" data-keep placeholder="A folder on this computer" spellcheck="false">
-        </div>
-        <label class="check"><input type="checkbox" id="pl-lib" data-keep checked> Point them at the library's files (needs the library folder above)</label>
-        <div class="row" data-cmd="playlists">
-          <button class="btn" data-do="look">Show what would happen</button>
-          <button class="btn go" data-do="apply">Save the playlists</button>
-          <span class="dim" data-why></span>
-        </div>
+        <h2>Tags</h2>
+        <p>Albums that would show split on the player, tracks with no number, and files with no artist or
+          title. Changes nothing.</p>
+        <div class="row" data-cmd="lint"><button class="btn" data-do="once">Check tags, covers, lyrics and playlists</button></div>
       </section>
     </div>
 
-    <div data-panel="check-tab" hidden>
-      <section class="panel">
-        <h2>Read the library</h2>
-        <p>Reads every track once and remembers it, so the rest is quick. Run it after adding music.</p>
-        <div class="row" data-cmd="scan"><button class="btn go" data-do="once">Scan</button></div>
-      </section>
+    <div data-panel="moods" hidden>
       <section class="panel">
         <h2>Offline moods</h2>
         <p>Analyse your library on this computer. Explore opens six moods and similar songs. Send updates only the analysis on the player.</p>
         <p id="moods-needs" hidden>Press Set up first: 35 MB download, once. Analyse and Rebuild need it.</p>
         <p>Analyse also uses FFmpeg: <a href="https://ffmpeg.org/download.html" target="_blank" rel="noopener">get FFmpeg</a>.</p>
         <div class="row" data-cmd="local-moods">
-          <button class="btn go" data-do="setup" hidden>Set up</button>
+          <button class="btn" data-do="setup" hidden>Set up</button>
           <button class="btn" data-do="analyse">Analyse new music</button>
           <button class="btn" data-do="rebuild">Rebuild</button>
           <button class="btn" data-do="explore">Explore moods</button>
@@ -235,39 +175,44 @@ input[type=number] { width: 8em; }
           <button class="btn" data-do="clear">Clear PC cache</button>
         </div>
       </section>
-      <section class="panel">
-        <h2>Is it really lossless?</h2>
-        <p>Looks for FLAC files made from MP3s or other lossy files, and fake high resolution.</p>
-        <label class="check"><input type="checkbox" id="check-all" data-keep> List every file, not only the doubtful ones</label>
-        <label class="check"><input type="checkbox" id="check-verbose"> Show the measurements</label>
-        <div class="row" data-cmd="check"><button class="btn go" data-do="once">Check the library</button></div>
-      </section>
-      <section class="panel">
-        <h2>Tags</h2>
-        <p>Albums that would show split on the player, tracks with no number, and files with no artist or
-          title. Changes nothing.</p>
-        <div class="row" data-cmd="lint"><button class="btn go" data-do="once">Check the tags</button></div>
-      </section>
+    </div>
+
+    <div data-panel="lyrics" hidden>
       <section class="panel">
         <h2>Lyrics</h2>
         <p>Fetches synced lyrics from LRCLIB for tracks that have none, and saves each as a <code>.lrc</code>
           beside the track in your library, never replacing one. The next sync takes them to the player.</p>
         <div class="row" data-cmd="lyrics">
           <button class="btn" data-do="look">Show what would happen</button>
-          <button class="btn go" data-do="apply">Write the lyrics files</button>
+          <button class="btn" data-do="apply">Write the lyrics files</button>
           <span class="dim" data-why></span>
         </div>
       </section>
+      <section class="panel">
+        <h2>SensMe</h2>
+        <p>Sony's mood and tempo analysis, for Sony's player and Cinder 0.4 (Cinder 0.5 uses Moods). Reads each new track once.</p>
+        <div class="row" data-cmd="scan"><button class="btn" data-do="once">Analyse library</button></div>
+      </section>
+      <section class="panel">
+        <h2>Import Music Center's analysis</h2>
+        <p>Reads the SensMe analysis Music Center already did (it changes nothing there), so Flint does
+          not need to run it again.</p>
+        <div class="grid">
+          <label for="mc">Its data folder</label>
+          <input type="text" id="mc" data-keep placeholder="Empty: where Music Center keeps it" spellcheck="false">
+        </div>
+        <div class="row" data-cmd="import"><button class="btn" data-do="once">Import</button></div>
+      </section>
     </div>
 
-    <div data-panel="likes-tab" hidden>
+    <div data-panel="plays" hidden>
       <section class="panel">
         <h2>Send plays to Last.fm</h2>
         <p>Reads the player's scrobble log; what Last.fm accepts is then removed from it. Sign in under Settings first.</p>
         <label class="check"><input type="checkbox" id="player-sends" data-keep> Let a Cinder player send its plays over Wi-Fi (puts the Last.fm session on the player)</label>
         <div class="row" data-cmd="scrobble">
           <button class="btn" data-do="look">Show what would happen</button>
-          <button class="btn go" data-do="apply">Send plays</button>
+          <button class="btn" data-do="apply">Send plays</button>
           <span class="dim" data-why></span>
         </div>
       </section>
@@ -287,13 +232,129 @@ input[type=number] { width: 8em; }
         <label class="check"><input type="checkbox" id="likes-pl" data-keep> Also keep a Liked playlist on the player</label>
         <div class="row" data-cmd="likes">
           <button class="btn" data-do="look">Show what would happen</button>
-          <button class="btn go" data-do="apply">Update the likes</button>
+          <button class="btn" data-do="apply">Update the likes</button>
+          <span class="dim" data-why></span>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Play counts</h2>
+        <p>Tracks the player never counted get their plays from its scrobble log, and counts follow
+          albums that moved between the player and the card. A count the player has is never changed.</p>
+        <div class="row" data-cmd="stats">
+          <button class="btn" data-do="look">Show what would happen</button>
+          <button class="btn" data-do="apply">Update the counts</button>
           <span class="dim" data-why></span>
         </div>
       </section>
     </div>
 
-    <div data-panel="settings" hidden>
+    <div data-panel="backup" hidden>
+      <section class="panel">
+        <h2>Playlists made on the player</h2>
+        <div class="grid">
+          <label for="pl-to">Save them in</label>
+          <input type="text" id="pl-to" data-keep placeholder="A folder on this computer" spellcheck="false">
+        </div>
+        <label class="check"><input type="checkbox" id="pl-lib" data-keep checked> Point them at the library's files (needs the library folder above)</label>
+        <div class="row" data-cmd="playlists">
+          <button class="btn" data-do="look">Show what would happen</button>
+          <button class="btn" data-do="apply">Save the playlists</button>
+          <span class="dim" data-why></span>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Back up the player's data</h2>
+        <p>The playlists, likes, ratings, play counts, settings, palettes and play log made on the player,
+          into Flint's data folder. Not the music.</p>
+        <div class="row" data-cmd="backup"><button class="btn" data-do="once">Back up</button></div>
+      </section>
+      <section class="panel">
+        <h2>Put a backup back</h2>
+        <p>Copies the player as it is first, so a restore can be undone too.</p>
+        <div class="grid">
+          <label for="backup-name">Backup</label>
+          <input type="text" id="backup-name" placeholder="Empty: the newest. Show what would happen lists them all" spellcheck="false">
+        </div>
+        <div class="row" data-cmd="restore">
+          <button class="btn" data-do="look">Show what would happen</button>
+          <button class="btn" data-do="apply">Restore</button>
+          <span class="dim" data-why></span>
+        </div>
+      </section>
+    </div>
+
+    <div data-panel="wifi" hidden>
+      <section class="panel">
+        <h2>Wi-Fi and radio</h2>
+        <p>What a Cinder player with Wi-Fi reads from its internal memory. The player takes a network in
+          the next time Wi-Fi turns on; stations and the token are used straight away.</p>
+        <div class="grid">
+          <label for="wifi-name">Network</label>
+          <input type="text" id="wifi-name" placeholder="Network name" spellcheck="false">
+          <label for="wifi-pass">Password</label>
+          <input type="password" id="wifi-pass" placeholder="None if the network is open">
+          <label for="radio-add">Add a station</label>
+          <input type="text" id="radio-add" placeholder="Name | https://stream address" spellcheck="false">
+          <label for="radio-remove">Remove stations</label>
+          <input type="text" id="radio-remove" placeholder="Their numbers, as Show lists them" spellcheck="false">
+          <label for="lb-token">ListenBrainz token</label>
+          <input type="password" id="lb-token" placeholder="From listenbrainz.org/settings">
+        </div>
+        <div class="row" data-cmd="player">
+          <button class="btn" data-do="look">Show what is there</button>
+          <button class="btn" data-do="save">Save to the player</button>
+        </div>
+      </section>
+    </div>
+
+    <div data-panel="themes" hidden>
+      <section class="panel">
+        <h2>Shared themes</h2>
+        <p>Themes change how Cinder looks: colours, fonts and shapes. Install puts one on the player; pick it
+          there, under Settings. Palettes are made and sent in the Windows window.</p>
+        <div class="grid">
+          <label for="theme-id">Theme</label>
+          <input type="text" id="theme-id" placeholder="Its id, as the list shows it" spellcheck="false">
+        </div>
+        <div class="row" data-cmd="themes">
+          <button class="btn" data-do="list">Show the themes</button>
+          <button class="btn" data-do="install">Install</button>
+          <button class="btn" data-do="editor">Open the theme editor</button>
+        </div>
+      </section>
+    </div>
+
+    <div data-panel="folders" hidden>
+      <section class="panel">
+        <h2>Playlists and limits</h2>
+        <div class="grid">
+          <label for="playlists">Playlists</label>
+          <input type="text" id="playlists" data-keep placeholder="Optional: a folder of .m3u8 or MusicBee playlists" spellcheck="false">
+          <label for="gb0">Player limit</label>
+          <span><input type="number" id="gb0" data-keep min="0" step="0.5" placeholder="Free space"> GB</span>
+          <label for="gb1">Card limit</label>
+          <span><input type="number" id="gb1" data-keep min="0" step="0.5" placeholder="Free space"> GB</span>
+        </div>
+        <label class="check"><input type="checkbox" id="sensme" data-keep checked> Put SensMe tags on the copies (Sony's player and Cinder 0.4)</label>
+        <label class="check"><input type="checkbox" id="extras" data-keep checked> Copy covers, lyrics and other files beside the music</label>
+        <p class="dim">The music folder and the drives are on Home.</p>
+      </section>
+      <section class="panel">
+        <h2>Sync by itself</h2>
+        <p>Copies new music when the player is plugged in, with the folders and limits set now. It never
+          removes anything, and the first copy to a player is yours to press. Set it up with the player
+          connected. How to start it shows how to keep it running.</p>
+        <div class="row" data-cmd="watch">
+          <button class="btn" data-do="setup-watch">Set it up</button>
+          <button class="btn" data-do="autostart">How to start it</button>
+          <button class="btn" data-do="status">How it stands</button>
+          <button class="btn" data-do="once">Look now</button>
+          <button class="btn" data-do="forget">Turn it off</button>
+        </div>
+      </section>
+    </div>
+
+    <div data-panel="lastfm" hidden>
       <section class="panel">
         <h2>Last.fm</h2>
         <p>Needs an API key of your own: <a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener">create one at Last.fm</a>.
@@ -304,20 +365,13 @@ input[type=number] { width: 8em; }
           <span></span><span><button class="btn" data-do="key">Save the key</button></span>
           <label for="lf-user">Username</label><input type="text" id="lf-user" data-keep spellcheck="false" autocomplete="username">
           <label for="lf-pass">Password</label><input type="password" id="lf-pass" autocomplete="current-password">
-          <span></span><span><button class="btn go" data-do="login">Sign in</button>
+          <span></span><span><button class="btn" data-do="login">Sign in</button>
             <button class="btn" data-do="status">Show what is saved</button></span>
         </div>
       </section>
-      <section class="panel">
-        <h2>Music Center</h2>
-        <p>Reads the SensMe analysis Music Center already did (it changes nothing there), so Flint does
-          not need to run it again.</p>
-        <div class="grid">
-          <label for="mc">Its data folder</label>
-          <input type="text" id="mc" data-keep placeholder="Empty: where Music Center keeps it" spellcheck="false">
-        </div>
-        <div class="row" data-cmd="import"><button class="btn go" data-do="once">Import</button></div>
-      </section>
+    </div>
+
+    <div data-panel="about" hidden>
       <section class="panel">
         <h2>Third-party licences</h2>
         <div class="row" data-cmd="licences"><button class="btn" data-do="once">Show the licences</button></div>
@@ -327,6 +381,7 @@ input[type=number] { width: 8em; }
 
   <pre id="log" aria-label="What Flint is doing"></pre>
 </main>
+</div>
 <script>
 const T = new URLSearchParams(location.search).get('t');
 const $ = id => document.getElementById(id);
@@ -336,8 +391,8 @@ let busy = false, needsSetup = false, last = '', ran = '';   // ran: the argumen
 
 class Ask extends Error { constructor(msg, id) { super(msg); this.id = id; } }
 const need = (id, what) => { const x = v(id); if (!x) throw new Ask(what, id); return x; };
-const lib = () => need('library', 'Choose the music library folder first.');
-const player = () => need('player', 'Say where the player is mounted first (Find it looks).');
+const lib = () => need('library', 'Say where your music folder is first, on Home.');
+const player = () => need('player', 'Say where the player is mounted first, on Home (Find it looks).');
 const drives = () => [player(), ...(v('card') ? [v('card')] : [])];
 const music = d => d.replace(/\/+$/, '') + (/\/music$/i.test(d.replace(/\/+$/, '')) ? '' : '/MUSIC');
 
@@ -354,6 +409,14 @@ const BUILD = {
     if (!$('extras').checked) a.push('--no-extras');
     for (const x of v('also').split(',').map(s => s.trim()).filter(Boolean)) a.push('--also-remove', x);
     return a;
+  },
+  // cmd watch
+  watch: what => {
+    if (what === 'once') return ['watch', '--once'];
+    if (what !== 'setup-watch') return ['watch', what];
+    // Sync's own choices. `--wifi` is for Windows, which opens the address as a folder.
+    const a = BUILD.sync(), to = a.indexOf('--also-remove');
+    return ['watch', 'setup', ...a.slice(1, to < 0 ? a.length : to)];
   },
   // cmd shared
   shared: () => {
@@ -386,6 +449,10 @@ const BUILD = {
   },
   // cmd licences
   licences: () => ['licences'],
+  // cmd themes
+  themes: what => what === 'editor' ? ['themes', 'editor']
+    : what === 'install' ? ['themes', 'install', need('theme-id', 'Type the theme\'s id, as the list shows it.'), player()]
+    : ['themes', ...(v('player') ? [v('player')] : [])],
   // cmd local-moods
   'local-moods': (action='send') => {
     const cmd='local-moods';
@@ -400,7 +467,7 @@ const BUILD = {
   // cmd check
   check: () => ['check', lib(), ...($('check-all').checked ? ['--all'] : []), ...($('check-verbose').checked ? ['--verbose'] : [])],
   // cmd lint
-  lint: () => ['lint', lib()],
+  lint: () => ['lint', lib(), ...(v('playlists') ? [v('playlists')] : [])],
   // cmd lyrics
   lyrics: () => ['lyrics', lib()],
   // cmd scrobble
@@ -447,7 +514,13 @@ document.querySelectorAll('[data-cmd]').forEach(row => row.querySelectorAll('[da
     }
     if (what === 'key') { $('api-secret').value = ''; }
     run(args);
-  } catch (e) { if (!(e instanceof Ask)) throw e; alert(e.message); $(e.id)?.focus(); }
+  } catch (e) {
+    if (!(e instanceof Ask)) throw e;
+    alert(e.message);
+    const at = $(e.id).closest('[data-panel]').dataset.panel;
+    show(at);
+    $(e.id).focus();
+  }
 }));
 $('stop').onclick = () => fetch('/cancel?t=' + T, { method: 'POST' });
 
@@ -461,6 +534,8 @@ function draw() {
     const ok = b.dataset.do !== 'apply' || previewed(cmd);
     b.disabled = busy || !ok || (needsSetup && ['analyse', 'rebuild'].includes(b.dataset.do));
     if (b.dataset.do === 'setup') b.hidden = !needsSetup;
+    // The accent is the next step of a copy: look, then copy.
+    if (cmd === 'sync') b.classList.toggle('go', (b.dataset.do === 'apply') === previewed(cmd));
     const why = b.closest('[data-cmd]').querySelector('[data-why]');
     if (why && b.dataset.do === 'apply') why.textContent = busy || ok ? '' : 'Show what would happen first.';
   });
@@ -485,12 +560,35 @@ function save() {
 document.querySelectorAll('[data-keep]').forEach(el => el.addEventListener('change', () => { save(); draw(); }));
 document.querySelectorAll('input, select').forEach(el => el.addEventListener('input', draw));
 
-function tab(name) {
-  document.querySelectorAll('nav button').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === name));
-  document.querySelectorAll('[data-panel]').forEach(s => s.hidden = s.dataset.panel !== name);
+// The window's places, and the pages inside each.
+const PLACES = {
+  Home: { sync: 'Home' },
+  Library: { check: 'Check', moods: 'Moods', lyrics: 'Lyrics and SensMe' },
+  Player: { plays: 'Plays and likes', backup: 'Playlists and backup', wifi: 'Wi-Fi and radio' },
+  Look: { themes: 'Themes' },
+  Settings: { folders: 'Folders and limits', lastfm: 'Last.fm account', about: 'About' },
+};
+const recent = {};
+const button = (text, on) => Object.assign(document.createElement('button'), { textContent: text, onclick: on });
+function show(page) {
+  const place = Object.keys(PLACES).find(p => page in PLACES[p]);
+  recent[place] = page;
+  $('title').textContent = place;
+  for (const b of $('rail').querySelectorAll('button')) b.toggleAttribute('aria-current', false);
+  const here = [...$('rail').querySelectorAll('button')].find(b => b.textContent === place);
+  here.setAttribute('aria-current', 'page');
+  const tabs = Object.entries(PLACES[place]);
+  $('tabs').replaceChildren(...(tabs.length > 1 ? tabs : []).map(([id, name]) => {
+    const b = button(name, () => show(id));
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', id === page);
+    return b;
+  }));
+  document.querySelectorAll('[data-panel]').forEach(s => s.hidden = s.dataset.panel !== page);
 }
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => tab(b.dataset.tab));
-if (document.querySelector(`[data-panel="${location.hash.slice(1)}"]`)) tab(location.hash.slice(1));
+for (const [place, pages] of Object.entries(PLACES))
+  $('rail').append(button(place, () => show(recent[place] || Object.keys(pages)[0])));
+show(document.querySelector(`[data-panel="${location.hash.slice(1)}"]`) ? location.hash.slice(1) : 'sync');
 
 let players = [];
 function showPlayers(fill, asked) {
@@ -515,7 +613,7 @@ async function poll() {
   if (atEnd) $('log').scrollTop = $('log').scrollHeight;
   $('status').className = busy ? 'busy' : '';
   $('status').textContent = busy ? 'Working' : last === 'ok' ? 'Done' : last === 'failed'
-    ? 'Stopped with an error: see the last lines on the right' : last === 'stopped' ? 'Stopped' : 'Ready';
+    ? 'Stopped with an error: see the end of the log' : last === 'stopped' ? 'Stopped' : 'Ready';
   draw();
 }
 load().then(() => poll()).then(() => showPlayers(true));

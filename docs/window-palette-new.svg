@@ -1,124 +1,110 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="920" height="760" viewBox="0 0 920 760" font-kerning="normal">
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="700" viewBox="0 0 1060 700" font-kerning="normal">
 <!-- Written by `flint gui-preview`. Every rectangle and colour here is what the Windows window paints; the glyphs are whatever your viewer substitutes for Segoe UI. -->
-<rect x="0" y="0" width="920" height="760" fill="#f2f3f6"/>
-<rect x="0" y="0" width="920" height="64" fill="#1a1818"/>
-<rect x="0" y="61" width="920" height="3" fill="#e0551b"/>
-<text x="22" y="23" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="20" font-weight="600" fill="#f2efec" text-anchor="start" dominant-baseline="central">Flint</text>
-<text x="22" y="45" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#8e8884" text-anchor="start" dominant-baseline="central">Player · E:\ and F:\</text>
-<text x="266" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#cfcbc7" text-anchor="middle" dominant-baseline="central">Sync</text>
-<text x="309" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#cfcbc7" text-anchor="start" dominant-baseline="central">On the player</text>
-<text x="409" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#8e8884" text-anchor="start" dominant-baseline="central">8</text>
-<text x="471" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#cfcbc7" text-anchor="middle" dominant-baseline="central">Check</text>
-<text x="544" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#cfcbc7" text-anchor="middle" dominant-baseline="central">SensMe</text>
-<text x="594" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#cfcbc7" text-anchor="start" dominant-baseline="central">Likes &amp; plays</text>
-<text x="694" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#8e8884" text-anchor="start" dominant-baseline="central">7</text>
-<rect x="718" y="15" width="98" height="34" rx="5" fill="#f2f3f6"/>
-<text x="732" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#191a1e" text-anchor="start" dominant-baseline="central">Palettes</text>
-<text x="796" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">5</text>
-<text x="859" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#cfcbc7" text-anchor="middle" dominant-baseline="central">Settings</text>
-<text x="22" y="97" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#3a3b44" text-anchor="start" dominant-baseline="central">Palettes</text>
-<text x="22" y="119" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Colour schemes for Cinder. Each .palette file is checked with the player&apos;s own readability rules before it is sent.</text>
-<text x="22" y="139" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Cinder reads them from cinder_palettes on the player&apos;s internal memory, and refuses any it could not draw legibly.</text>
-<text x="22" y="173" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">On this PC</text>
-<text x="202" y="172" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="15" fill="#191a1e" text-anchor="start" dominant-baseline="central">D:\Walkman\Palettes</text>
-<rect x="802.5" y="158.5" width="95" height="29" rx="5" fill="#ececf1" stroke="#d3d4dc" stroke-width="1"/>
-<text x="850" y="173" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#191a1e" text-anchor="middle" dominant-baseline="central">Choose…</text>
-<rect x="22.5" y="200.5" width="119" height="29" rx="5" fill="none" stroke="#d3d4dc" stroke-width="1"/>
-<text x="82" y="215" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#191a1e" text-anchor="middle" dominant-baseline="central">Check</text>
-<rect x="156.5" y="200.5" width="195" height="29" rx="5" fill="none" stroke="#d3d4dc" stroke-width="1"/>
-<text x="254" y="215" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#191a1e" text-anchor="middle" dominant-baseline="central">Send 2 to the player</text>
-<rect x="786.5" y="200.5" width="111" height="29" rx="5" fill="none" stroke="#f0f0f3" stroke-width="1"/>
-<text x="842" y="215" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#afb0ba" text-anchor="middle" dominant-baseline="central">Your palette</text>
-<rect x="634.5" y="200.5" width="141" height="29" rx="5" fill="none" stroke="#d3d4dc" stroke-width="1"/>
-<text x="705" y="215" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#191a1e" text-anchor="middle" dominant-baseline="central">Shared palettes</text>
-<text x="22" y="279" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#3a3b44" text-anchor="start" dominant-baseline="central">New palette</text>
-<rect x="818.5" y="264.5" width="79" height="29" rx="5" fill="none" stroke="#d3d4dc" stroke-width="1"/>
-<text x="858" y="279" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#191a1e" text-anchor="middle" dominant-baseline="central">Close</text>
-<rect x="712.5" y="264.5" width="95" height="29" rx="5" fill="none" stroke="#f0f0f3" stroke-width="1"/>
-<text x="760" y="279" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#afb0ba" text-anchor="middle" dominant-baseline="central">Share…</text>
-<rect x="562.5" y="264.5" width="139" height="29" rx="5" fill="none" stroke="#f0f0f3" stroke-width="1"/>
-<text x="632" y="279" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#afb0ba" text-anchor="middle" dominant-baseline="central">Save to folder</text>
-<text x="22" y="321" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Name</text>
-<rect x="102.5" y="306.5" width="219" height="29" rx="5" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="112" y="321" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#191a1e" text-anchor="start" dominant-baseline="central">Late Night</text>
-<text x="334" y="321" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Start from</text>
-<rect x="424.5" y="306.5" width="75" height="29" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="462" y="321" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#191a1e" text-anchor="middle" dominant-baseline="central">Cinder</text>
-<rect x="500.5" y="306.5" width="75" height="29" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="538" y="321" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#191a1e" text-anchor="middle" dominant-baseline="central">Slate</text>
-<rect x="576.5" y="306.5" width="75" height="29" fill="#2a2a31" stroke="#2a2a31" stroke-width="1"/>
-<text x="614" y="321" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle" dominant-baseline="central">Paper</text>
-<rect x="652.5" y="306.5" width="75" height="29" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="690" y="321" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#191a1e" text-anchor="middle" dominant-baseline="central">Sony</text>
-<text x="102" y="361" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Background</text>
-<text x="198" y="361" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Panel</text>
-<text x="294" y="361" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Lines</text>
-<text x="390" y="361" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Text</text>
-<text x="486" y="361" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Dim text</text>
-<text x="582" y="361" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Faint text</text>
-<text x="22" y="388" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Day</text>
-<rect x="102.5" y="374.5" width="87" height="27" rx="5" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="112" y="388" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#191a1e" text-anchor="start" dominant-baseline="central">#f4f1ea</text>
-<rect x="198.5" y="374.5" width="87" height="27" rx="5" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="208" y="388" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#191a1e" text-anchor="start" dominant-baseline="central">#ebe6dc</text>
-<rect x="294.5" y="374.5" width="87" height="27" rx="5" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="304" y="388" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#191a1e" text-anchor="start" dominant-baseline="central">#d6d0c4</text>
-<rect x="390.5" y="374.5" width="87" height="27" rx="5" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="400" y="388" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#191a1e" text-anchor="start" dominant-baseline="central">#1c1a17</text>
-<rect x="486.5" y="374.5" width="87" height="27" rx="5" fill="#ffffff" stroke="#2a2a31" stroke-width="1"/>
-<text x="496" y="388" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#191a1e" text-anchor="start" dominant-baseline="central">#b0a89c|</text>
-<rect x="582.5" y="374.5" width="87" height="27" rx="5" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="592" y="388" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#191a1e" text-anchor="start" dominant-baseline="central">#8f887d</text>
-<text x="22" y="422" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Night</text>
-<rect x="102.5" y="408.5" width="87" height="27" rx="5" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="112" y="422" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#191a1e" text-anchor="start" dominant-baseline="central">#000000</text>
-<rect x="198.5" y="408.5" width="87" height="27" rx="5" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="208" y="422" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#191a1e" text-anchor="start" dominant-baseline="central">#0a0908</text>
-<rect x="294.5" y="408.5" width="87" height="27" rx="5" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="304" y="422" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#191a1e" text-anchor="start" dominant-baseline="central">#161310</text>
-<rect x="390.5" y="408.5" width="87" height="27" rx="5" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="400" y="422" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#191a1e" text-anchor="start" dominant-baseline="central">#8d8170</text>
-<rect x="486.5" y="408.5" width="87" height="27" rx="5" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="496" y="422" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#191a1e" text-anchor="start" dominant-baseline="central">#5b5347</text>
-<rect x="582.5" y="408.5" width="87" height="27" rx="5" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="592" y="422" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#191a1e" text-anchor="start" dominant-baseline="central">#3b362d</text>
-<rect x="22.5" y="453.5" width="15" height="15" rx="3" fill="#2a2a31" stroke="#2a2a31" stroke-width="1"/>
-<polyline points="26,461 29,464 34,458" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="46" y="461" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#191a1e" text-anchor="start" dominant-baseline="central">An accent of its own</text>
-<text x="252" y="461" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">On: the player uses these three colours for its accent. A light pal…</text>
-<text x="102" y="491" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Accent</text>
-<text x="198" y="491" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Text on it</text>
-<text x="294" y="491" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Selected row</text>
-<text x="22" y="518" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Day</text>
-<rect x="102.5" y="504.5" width="87" height="27" rx="5" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="112" y="518" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#191a1e" text-anchor="start" dominant-baseline="central">#c4471a</text>
-<rect x="198.5" y="504.5" width="87" height="27" rx="5" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="208" y="518" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#191a1e" text-anchor="start" dominant-baseline="central">#ffffff</text>
-<rect x="294.5" y="504.5" width="87" height="27" rx="5" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="304" y="518" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#191a1e" text-anchor="start" dominant-baseline="central">#e9e2d4</text>
-<text x="22" y="552" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Night</text>
-<rect x="102.5" y="538.5" width="87" height="27" rx="5" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="112" y="552" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#191a1e" text-anchor="start" dominant-baseline="central">#863810</text>
-<rect x="198.5" y="538.5" width="87" height="27" rx="5" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="208" y="552" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#191a1e" text-anchor="start" dominant-baseline="central">#000000</text>
-<rect x="294.5" y="538.5" width="87" height="27" rx="5" fill="#ffffff" stroke="#d3d4dc" stroke-width="1"/>
-<text x="304" y="552" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#191a1e" text-anchor="start" dominant-baseline="central">#0f0c0a</text>
-<text x="694" y="361" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Day</text>
-<rect x="694" y="372" width="40" height="22" fill="#f4f1ea"/>
-<rect x="734" y="372" width="40" height="22" fill="#d6d0c4"/>
-<rect x="774" y="372" width="40" height="22" fill="#b0a89c"/>
-<rect x="814" y="372" width="40" height="22" fill="#1c1a17"/>
-<rect x="854" y="372" width="40" height="22" fill="#c4471a"/>
-<rect x="694.5" y="372.5" width="199" height="21" fill="none" stroke="#d3d4dc" stroke-width="1"/>
-<text x="694" y="411" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="12" fill="#5f6069" text-anchor="start" dominant-baseline="central">Night</text>
-<rect x="694" y="422" width="40" height="22" fill="#000000"/>
-<rect x="734" y="422" width="40" height="22" fill="#0c0a08"/>
-<rect x="774" y="422" width="40" height="22" fill="#322d27"/>
-<rect x="814" y="422" width="40" height="22" fill="#4d463d"/>
-<rect x="854" y="422" width="40" height="22" fill="#491e08"/>
-<rect x="694.5" y="422.5" width="199" height="21" fill="none" stroke="#d3d4dc" stroke-width="1"/>
-<text x="22" y="588" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#b32e14" text-anchor="start" dominant-baseline="central">Cinder would refuse it:</text>
-<text x="34" y="610" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#b32e14" text-anchor="start" dominant-baseline="central">Day dim text on Day background: contrast 2.09, needs at least 3.00</text>
-<text x="34" y="630" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#b32e14" text-anchor="start" dominant-baseline="central">Day faint text stands out as much as Day dim text (3.11 vs 2.09)</text>
-<text x="22" y="728" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#5f6069" text-anchor="start" dominant-baseline="central">palettes: 1 new, 1 changed, 1 refused</text>
+<rect x="0" y="0" width="1060" height="700" fill="#f6f3ee"/>
+<rect x="0" y="0" width="184" height="700" fill="#ece8e1"/>
+<text x="22" y="32" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="22" font-weight="600" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Flint</text>
+<text x="22" y="57" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Player E:\</text>
+<text x="22" y="75" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Card F:\</text>
+<text x="22" y="118" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#5b564e" text-anchor="start" dominant-baseline="central">Home</text>
+<text x="22" y="164" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#5b564e" text-anchor="start" dominant-baseline="central">Library</text>
+<text x="22" y="210" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#5b564e" text-anchor="start" dominant-baseline="central">Player</text>
+<rect x="10" y="236" width="164" height="40" rx="8" fill="#dbd5c9"/>
+<text x="22" y="256" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Look</text>
+<text x="22" y="302" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#5b564e" text-anchor="start" dominant-baseline="central">Settings</text>
+<text x="22" y="677" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Version 0.2.4</text>
+<text x="208" y="35" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="26" font-weight="600" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Look</text>
+<text x="242" y="78" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#5b564e" text-anchor="middle" dominant-baseline="central">Themes</text>
+<text x="334" y="78" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#1c1a17" text-anchor="middle" dominant-baseline="central">Palettes  5</text>
+<rect x="294" y="96" width="81" height="2" fill="#1c1a17"/>
+<rect x="208" y="97" width="828" height="1" fill="#e2ddd3"/>
+<text x="208" y="127" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#1c1a17" text-anchor="start" dominant-baseline="central">New palette</text>
+<rect x="940" y="112" width="96" height="30" rx="8" fill="#e4dfd5"/>
+<text x="988" y="127" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#1c1a17" text-anchor="middle" dominant-baseline="central">Close</text>
+<rect x="834" y="112" width="96" height="30" rx="8" fill="#eeebe5"/>
+<text x="882" y="127" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#9c968c" text-anchor="middle" dominant-baseline="central">Share…</text>
+<rect x="692" y="112" width="132" height="30" rx="8" fill="#eeebe5"/>
+<text x="758" y="127" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#9c968c" text-anchor="middle" dominant-baseline="central">Save to folder</text>
+<text x="208" y="169" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Name</text>
+<rect x="288.5" y="154.5" width="179" height="29" rx="8" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="298" y="169" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Late Night</text>
+<text x="484" y="169" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Start from</text>
+<rect x="574.5" y="154.5" width="69" height="29" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="609" y="169" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#1c1a17" text-anchor="middle" dominant-baseline="central">Cinder</text>
+<rect x="644.5" y="154.5" width="69" height="29" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="679" y="169" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#1c1a17" text-anchor="middle" dominant-baseline="central">Slate</text>
+<rect x="714.5" y="154.5" width="69" height="29" fill="#1c1a17" stroke="#1c1a17" stroke-width="1"/>
+<text x="749" y="169" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#f6f3ee" text-anchor="middle" dominant-baseline="central">Paper</text>
+<rect x="784.5" y="154.5" width="69" height="29" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="819" y="169" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#1c1a17" text-anchor="middle" dominant-baseline="central">Sony</text>
+<text x="288" y="209" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Background</text>
+<text x="384" y="209" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Panel</text>
+<text x="480" y="209" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Lines</text>
+<text x="576" y="209" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Text</text>
+<text x="672" y="209" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Dim text</text>
+<text x="768" y="209" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Faint text</text>
+<text x="208" y="236" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Day</text>
+<rect x="288.5" y="222.5" width="87" height="27" rx="8" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="298" y="236" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#1c1a17" text-anchor="start" dominant-baseline="central">#f4f1ea</text>
+<rect x="384.5" y="222.5" width="87" height="27" rx="8" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="394" y="236" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#1c1a17" text-anchor="start" dominant-baseline="central">#ebe6dc</text>
+<rect x="480.5" y="222.5" width="87" height="27" rx="8" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="490" y="236" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#1c1a17" text-anchor="start" dominant-baseline="central">#d6d0c4</text>
+<rect x="576.5" y="222.5" width="87" height="27" rx="8" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="586" y="236" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#1c1a17" text-anchor="start" dominant-baseline="central">#1c1a17</text>
+<rect x="672.5" y="222.5" width="87" height="27" rx="8" fill="#ffffff" stroke="#1c1a17" stroke-width="1"/>
+<text x="682" y="236" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#1c1a17" text-anchor="start" dominant-baseline="central">#b0a89c|</text>
+<rect x="768.5" y="222.5" width="87" height="27" rx="8" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="778" y="236" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#1c1a17" text-anchor="start" dominant-baseline="central">#8f887d</text>
+<text x="208" y="270" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Night</text>
+<rect x="288.5" y="256.5" width="87" height="27" rx="8" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="298" y="270" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#1c1a17" text-anchor="start" dominant-baseline="central">#000000</text>
+<rect x="384.5" y="256.5" width="87" height="27" rx="8" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="394" y="270" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#1c1a17" text-anchor="start" dominant-baseline="central">#0a0908</text>
+<rect x="480.5" y="256.5" width="87" height="27" rx="8" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="490" y="270" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#1c1a17" text-anchor="start" dominant-baseline="central">#161310</text>
+<rect x="576.5" y="256.5" width="87" height="27" rx="8" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="586" y="270" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#1c1a17" text-anchor="start" dominant-baseline="central">#8d8170</text>
+<rect x="672.5" y="256.5" width="87" height="27" rx="8" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="682" y="270" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#1c1a17" text-anchor="start" dominant-baseline="central">#5b5347</text>
+<rect x="768.5" y="256.5" width="87" height="27" rx="8" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="778" y="270" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#1c1a17" text-anchor="start" dominant-baseline="central">#3b362d</text>
+<rect x="208.5" y="301.5" width="15" height="15" rx="4" fill="#1c1a17" stroke="#1c1a17" stroke-width="1"/>
+<polyline points="212,309 215,312 220,306" fill="none" stroke="#f6f3ee" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="232" y="309" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#1c1a17" text-anchor="start" dominant-baseline="central">An accent of its own</text>
+<text x="438" y="309" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">On: these three are the accent. A light palette needs one.</text>
+<text x="288" y="339" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Accent</text>
+<text x="384" y="339" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Text on it</text>
+<text x="480" y="339" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Selected row</text>
+<text x="208" y="366" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Day</text>
+<rect x="288.5" y="352.5" width="87" height="27" rx="8" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="298" y="366" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#1c1a17" text-anchor="start" dominant-baseline="central">#c4471a</text>
+<rect x="384.5" y="352.5" width="87" height="27" rx="8" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="394" y="366" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#1c1a17" text-anchor="start" dominant-baseline="central">#ffffff</text>
+<rect x="480.5" y="352.5" width="87" height="27" rx="8" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="490" y="366" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#1c1a17" text-anchor="start" dominant-baseline="central">#e9e2d4</text>
+<text x="208" y="400" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Night</text>
+<rect x="288.5" y="386.5" width="87" height="27" rx="8" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="298" y="400" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#1c1a17" text-anchor="start" dominant-baseline="central">#863810</text>
+<rect x="384.5" y="386.5" width="87" height="27" rx="8" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="394" y="400" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#1c1a17" text-anchor="start" dominant-baseline="central">#000000</text>
+<rect x="480.5" y="386.5" width="87" height="27" rx="8" fill="#ffffff" stroke="#cfc8bb" stroke-width="1"/>
+<text x="490" y="400" font-family="Consolas,Cascadia Mono,DejaVu Sans Mono,Menlo,monospace" font-size="12" fill="#1c1a17" text-anchor="start" dominant-baseline="central">#0f0c0a</text>
+<text x="880" y="209" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Day</text>
+<rect x="880" y="220" width="31" height="22" fill="#f4f1ea"/>
+<rect x="911" y="220" width="31" height="22" fill="#d6d0c4"/>
+<rect x="942" y="220" width="31" height="22" fill="#b0a89c"/>
+<rect x="973" y="220" width="31" height="22" fill="#1c1a17"/>
+<rect x="1004" y="220" width="31" height="22" fill="#c4471a"/>
+<rect x="880.5" y="220.5" width="154" height="21" fill="none" stroke="#cfc8bb" stroke-width="1"/>
+<text x="880" y="259" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Night</text>
+<rect x="880" y="270" width="31" height="22" fill="#000000"/>
+<rect x="911" y="270" width="31" height="22" fill="#0c0a08"/>
+<rect x="942" y="270" width="31" height="22" fill="#322d27"/>
+<rect x="973" y="270" width="31" height="22" fill="#4d463d"/>
+<rect x="1004" y="270" width="31" height="22" fill="#491e08"/>
+<rect x="880.5" y="270.5" width="154" height="21" fill="none" stroke="#cfc8bb" stroke-width="1"/>
+<text x="208" y="436" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#b32e14" text-anchor="start" dominant-baseline="central">Cinder would refuse it:</text>
+<text x="220" y="458" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#b32e14" text-anchor="start" dominant-baseline="central">Day dim text on Day background: contrast 2.09, needs at least 3.00</text>
+<text x="220" y="478" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#b32e14" text-anchor="start" dominant-baseline="central">Day faint text stands out as much as Day dim text (3.11 vs 2.09)</text>
+<text x="208" y="668" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#5b564e" text-anchor="start" dominant-baseline="central">palettes: 1 new, 1 changed, 1 refused</text>
 </svg>

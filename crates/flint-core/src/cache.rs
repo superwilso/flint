@@ -74,7 +74,7 @@ fn fnv1a(mut r: impl Read, mut len: u64) -> io::Result<u64> {
 /// The audio's identity, or `None` for a file Flint does not handle.
 pub fn content_key(path: &Path) -> io::Result<Option<String>> {
     let mut f = BufReader::new(File::open(path)?);
-    if let Ok(layout) = flac::read_layout(&mut f) {
+    if let Ok(layout) = flac::read_some(&mut f, |kind| kind == 0) {
         let info = &layout.blocks[0].data;
         if info.len() == 34 {
             let md5 = &info[18..34];
@@ -249,10 +249,28 @@ impl Cache {
                 return Some(key.to_string());
             }
         }
+        if !self.may_hold(path) {
+            return None;
+        }
         match content_key(path) {
             Ok(Some(key)) if self.by_key.contains_key(&key) => Some(key),
             _ => None,
         }
+    }
+
+    /// Could the cache hold `path`'s audio? An MP3's key is a hash of all of it, and says its
+    /// length: with no entry that long, there is no need to read the file to know.
+    // ponytail: a walk of the index for each uncached MP3; a set of lengths if that ever shows.
+    fn may_hold(&self, path: &Path) -> bool {
+        let mp3 = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp3"));
+        if !mp3 {
+            return true;
+        }
+        let span = File::open(path).ok().and_then(|f| mp3_audio_span(&mut BufReader::new(f)).ok().flatten());
+        span.is_some_and(|(_, len)| {
+            let tail = format!("-{len}");
+            self.by_key.keys().any(|k| k.starts_with("mp3-") && k.ends_with(&tail))
+        })
     }
 
     pub fn blob(&self, key: &str) -> io::Result<Vec<u8>> {
@@ -451,6 +469,11 @@ mod tests {
         c.put(entry(&key, &d.join("old-name.mp3"), 1, 1), b"y").unwrap();
         assert_eq!(c.cached_key(&moved).as_deref(), Some(key.as_str()));
         assert_eq!(c.cached_key(&d.join("missing.mp3")), None);
+        // One no entry is as long as is not read through: its length already says no.
+        assert!(c.may_hold(&moved));
+        let other = d.join("other.mp3");
+        fs::write(&other, [&audio[..], &[0x55]].concat()).unwrap();
+        assert!(!c.may_hold(&other));
         fs::remove_dir_all(&d).unwrap();
     }
 

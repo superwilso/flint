@@ -100,6 +100,12 @@ fn id3v2_len(head: &[u8; 10]) -> u64 {
 }
 
 pub fn read_layout<R: Read + Seek>(r: &mut R) -> Result<Layout, Error> {
+    read_some(r, |_| true)
+}
+
+/// [`read_layout`] reading only the blocks `wanted` asks for by kind; the others are listed with no
+/// data. A cover is often a megabyte, and a plan looks at every track in the library.
+pub fn read_some<R: Read + Seek>(r: &mut R, wanted: impl Fn(u8) -> bool) -> Result<Layout, Error> {
     let mut head = [0u8; 10];
     r.read_exact(&mut head).map_err(|_| Error::NotFlac)?;
     let skip = id3v2_len(&head);
@@ -124,8 +130,13 @@ pub fn read_layout<R: Read + Seek>(r: &mut R) -> Result<Layout, Error> {
         let last = h[0] & 0x80 != 0;
         let kind = h[0] & 0x7f;
         let len = (usize::from(h[1]) << 16) | (usize::from(h[2]) << 8) | usize::from(h[3]);
-        let mut data = vec![0u8; len];
-        r.read_exact(&mut data).map_err(|_| Error::Truncated("a metadata block"))?;
+        let mut data = Vec::new();
+        if wanted(kind) {
+            data.resize(len, 0);
+            r.read_exact(&mut data).map_err(|_| Error::Truncated("a metadata block"))?;
+        } else {
+            r.seek(SeekFrom::Current(len as i64))?;
+        }
         if blocks.is_empty() && kind != TYPE_STREAMINFO {
             return Err(Error::NoStreamInfo);
         }
@@ -284,6 +295,18 @@ mod tests {
         Block { kind: TYPE_PADDING, data: vec![0; n] }
     }
     const AUDIO: &[u8] = b"\xff\xf8audio-frames-stand-in";
+
+    #[test]
+    fn reading_some_blocks_lists_all_of_them_and_finds_the_same_audio() {
+        let info = Block { kind: TYPE_STREAMINFO, data: vec![7; 34] };
+        let picture = Block { kind: 6, data: vec![1; 5000] };
+        let bytes = [encode_metadata(&[], &[info.clone(), picture, comment()]).unwrap(), AUDIO.to_vec()].concat();
+        let all = read_layout(&mut Cursor::new(bytes.clone())).unwrap();
+        let some = read_some(&mut Cursor::new(bytes), |kind| kind == TYPE_STREAMINFO).unwrap();
+        assert_eq!((some.audio_offset, some.blocks.len()), (all.audio_offset, 3));
+        assert_eq!(some.blocks[0], info);
+        assert!(some.blocks[1].data.is_empty() && some.blocks[1].kind == 6, "a picture is not read");
+    }
 
     fn file(prefix: &[u8], blocks: &[Block]) -> Vec<u8> {
         let mut f = encode_metadata(prefix, blocks).unwrap();

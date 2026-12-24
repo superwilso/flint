@@ -169,6 +169,7 @@ const COMMANDS: &[&str] = &[
     "scan",
     "check",
     "sync",
+    "watch",
     "shared",
     "lint",
     "lyrics",
@@ -180,6 +181,7 @@ const COMMANDS: &[&str] = &[
     "playlists",
     "backup",
     "restore",
+    "themes",
 ];
 
 /// `args` as the log shows them: `flint player`'s secrets as dots.
@@ -405,15 +407,17 @@ mod tests {
             if !COMMANDS.contains(&cmd) {
                 continue;
             }
+            // `watch setup` hands on what the page's sync builds; `--wifi` is for Windows.
+            let (cmd_js, skip) = if line.starts_with("watch setup") { ("sync", "--wifi") } else { (cmd, "") };
             let (_, js) =
-                blocks.iter().find(|(c, _)| *c == cmd).unwrap_or_else(|| panic!("no `// cmd {cmd}` on the page"));
+                blocks.iter().find(|(c, _)| *c == cmd_js).unwrap_or_else(|| panic!("no `// cmd {cmd}` on the page"));
             for word in line.split(|c: char| c.is_whitespace() || "[]|".contains(c)) {
                 if word == "--apply" {
                     // Added by the job's Apply button, which runs only what was just previewed.
                     let row = PAGE.split(&format!("data-cmd=\"{cmd}\"")).nth(1).unwrap_or("");
                     let row = row.split("data-cmd=").next().unwrap();
                     assert!(row.contains("data-do=\"apply\""), "the page's {cmd} has no Apply button");
-                } else if word.starts_with("--") && !LEFT_OUT.contains(&word) {
+                } else if word.starts_with("--") && word != skip && !LEFT_OUT.contains(&word) {
                     assert!(js.contains(&format!("'{word}'")), "the page's {cmd} never passes {word}");
                 }
             }

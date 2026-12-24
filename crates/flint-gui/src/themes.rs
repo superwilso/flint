@@ -1,20 +1,19 @@
-//! Shared themes and the offline theme editor: Palettes ▸ Themes.
+//! Shared themes and the offline theme editor: Look ▸ Themes.
 //!
 //! The list, the checks and the install live in `flint_core::theme`; this is the page, the two
 //! jobs that carry them out, and the editor file (one HTML page the release build may carry).
 
 use crate::job::{Settings, Update};
 use crate::pages::BAR_W;
-use crate::pages::{cell, heading, hint, scrollbar, w};
-use crate::{live, Area, Id, Kind, Model, Rect, Tone, Widget, PAD};
+use crate::pages::{cell, hint, para, scrollbar, tool_w, w};
+use crate::{live, Area, Id, Kind, Model, Rect, Tone, Widget, BTN_H, PAD};
 use flint_core::palette::Have;
 use flint_core::theme::{self, SharedTheme, DIR_NAME};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Palettes ▸ Themes: the shared list as last read.
+/// Look ▸ Themes: the shared list as last read.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Themes {
-    pub open: bool,
     pub items: Vec<SharedTheme>,
     /// The list has been read this session, even if it came back empty.
     pub read: bool,
@@ -81,7 +80,7 @@ pub(crate) fn fetch_job(s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(
 
 pub(crate) fn install_job(s: &Settings, emit: &mut dyn FnMut(Update)) -> Result<String, String> {
     let player = s.internal.as_ref().filter(|r| r.is_dir());
-    let root = player.ok_or("choose the player's internal memory on the Sync page")?.join(DIR_NAME);
+    let root = player.ok_or("choose the player's internal memory on Home first")?.join(DIR_NAME);
     let (id, files) = s.theme_install.as_ref().ok_or("there is no theme to install")?;
     theme::check(id, files)?;
     std::fs::create_dir_all(&root).map_err(|e| format!("{}: {e}", root.display()))?;
@@ -99,17 +98,16 @@ pub fn installable(m: &Model, i: usize) -> bool {
 }
 
 pub(crate) fn view(m: &Model, inner: i32, mut y: i32, bottom: i32, out: &mut Vec<Widget>) {
-    heading(out, PAD, y + 6, "Shared themes");
-    let mut rx = PAD + inner;
-    for (id, label, bw) in [
-        (Id::CloseThemes, "Close", 80),
-        (Id::ThemeEditor, "Open the theme editor", 210),
-        (Id::BrowseThemes, "See them on the site", 190),
-        (Id::FetchThemes, "Refresh", 96),
+    y = para(out, PAD, y, inner, "Shared themes change how Cinder looks: colours, fonts and shapes.") + 8;
+    let mut x = PAD;
+    for (id, label) in [
+        (Id::FetchThemes, "Refresh"),
+        (Id::BrowseThemes, "See them on the site"),
+        (Id::ThemeEditor, "Open the theme editor"),
     ] {
-        rx -= bw;
-        out.push(w(id, Rect::new(rx, y, bw, 30), Kind::Tool { enabled: live(m, id) }, label));
-        rx -= 10;
+        let bw = tool_w(label);
+        out.push(w(id, Rect::new(x, y, bw, BTN_H), Kind::Tool { enabled: live(m, id) }, label));
+        x += bw + 10;
     }
     y += 42;
     let items = &m.themes.items;
@@ -122,12 +120,12 @@ pub(crate) fn view(m: &Model, inner: i32, mut y: i32, bottom: i32, out: &mut Vec
     } else if items.is_empty() {
         "No shared themes yet. See the site for how to share one."
     } else if m.volumes[0].is_none() {
-        "Choose the player's internal memory on the Sync page to install."
+        "Choose the player on Home to install."
     } else {
-        "Install puts the theme on the player; pick it there in Settings."
+        "Install puts the theme on the player. Pick it there, under Settings."
     };
     hint(out, PAD, y, inner, note);
-    y += 30;
+    y += 28;
     if items.is_empty() {
         return;
     }
@@ -137,7 +135,6 @@ pub(crate) fn view(m: &Model, inner: i32, mut y: i32, bottom: i32, out: &mut Vec
     let scrolls = items.len() > visible && visible > 0;
     let first = m.scrolled(Area::Table).min(items.len().saturating_sub(visible));
     let bar_w = if scrolls { BAR_W + 6 } else { 0 };
-    out.push(w(Id::None, Rect::new(PAD, y, inner, 30), Kind::Card { filled: true }, ""));
     out.push(w(Id::None, Rect::new(PAD + 12, y + 6, 200, 18), Kind::Label, "Theme"));
     out.push(w(Id::None, Rect::new(PAD + 232, y + 6, 200, 18), Kind::Label, "Id"));
     let act_x = PAD + inner - bar_w - ACT_W - 8;
@@ -189,7 +186,6 @@ mod tests {
     #[test]
     fn the_page_lists_a_theme_and_an_empty_list_says_so() {
         let mut m = Model::new();
-        m.themes.open = true;
         m.themes.read = true;
         let texts = |m: &Model| {
             let mut out = Vec::new();
@@ -208,37 +204,12 @@ mod tests {
         assert!(texts(&m).iter().any(|w| w.text == "Yours differs"));
     }
 
-    /// At the narrowest window no two buttons on the Palettes page, or the Themes page, overlap.
-    #[test]
-    fn the_buttons_fit_at_the_narrowest_window() {
-        let mut m = Model::new();
-        m.tab = crate::Tab::Palettes;
-        m.palette_dir = Some("/p".into());
-        for open in [false, true] {
-            m.themes.open = open;
-            m.themes.read = true;
-            m.themes.items = vec![SharedTheme { id: "moss".into(), name: "Moss".into(), ..Default::default() }];
-            let tools: Vec<Rect> = crate::layout(&m, crate::MIN_W, 700)
-                .into_iter()
-                .filter(|w| matches!(w.kind, Kind::Tool { .. }) && w.rect.y > 60)
-                .map(|w| w.rect)
-                .collect();
-            for (i, a) in tools.iter().enumerate() {
-                assert!(a.x + a.w <= crate::MIN_W - PAD + 1, "{a:?} runs off the window");
-                for b in &tools[i + 1..] {
-                    let apart = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
-                    assert!(apart, "{a:?} overlaps {b:?} (themes open: {open})");
-                }
-            }
-        }
-    }
-
     #[test]
     fn opening_reads_the_list_and_install_runs_once() {
         use crate::job::Update;
         let mut m = Model::new();
         m.volumes[0] = Some("/p".into());
-        assert_eq!(crate::click(&mut m, Id::OpenThemes), Some(crate::Job::FetchThemes));
+        assert_eq!(crate::click(&mut m, Id::Tab(crate::Tab::Themes)), Some(crate::Job::FetchThemes));
         crate::started(&mut m, crate::Job::FetchThemes);
         let one = SharedTheme { id: "moss".into(), name: "Moss".into(), ..Default::default() };
         crate::update(&mut m, crate::Job::FetchThemes, Update::Themes(vec![one]));

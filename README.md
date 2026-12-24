@@ -13,7 +13,7 @@ see *Unreleased* in [`CHANGELOG.md`](CHANGELOG.md). Replaces the Python `Sony-sy
 1. From [Releases](https://github.com/superwilso/flint/releases/latest), download
    `flint-windows-x64.exe`. It is the only file you need.
 2. Connect the Walkman as a USB drive and run `flint-windows-x64.exe`.
-3. On **Sync**, pick your music folder and the player's drive (and its card, if any).
+3. On **Home**, choose your music folder and the player's drive (and its card, if any).
 4. Press **Show what would happen**. Nothing is written yet.
 5. Press **Copy to the player**.
 
@@ -50,15 +50,24 @@ the player reads. Full comparison: [`docs/MUSIC_CENTER.md`](docs/MUSIC_CENTER.md
 
 ![Flint's window](docs/window.svg)
 
-| Page | What it does |
-|---|---|
-| **Sync** | Plans the copy (what's added, removed, tagged, and whether it fits), then copies. *Use at most … GB* on a drive keeps room free on it. |
-| **On the player** | Lists what's on each drive and whether Flint put it there, with the ratings and play counts the player keeps. Takes playlists you changed on the player back to the PC. **Backup** steps through the copies of the player's playlists, likes and settings that Flint takes on each read, and **Put back** restores one. |
-| **Check** | Finds FLACs that aren't really lossless, and tags that would look wrong on the player. Click a verdict (or OK, for the clean files) or type to filter. |
-| **SensMe** | Analyses the library, or imports Music Center's results (**Music Center folder…** when Flint can't find it). **Fetch lyrics** gets synced lyrics from LRCLIB. |
-| **Likes & plays** | Sends scrobbles to Last.fm and syncs liked songs (optionally as a Liked Songs playlist too). **Fill in play counts** gives tracks the player never counted their plays from the scrobble log. |
-| **Palettes** | Makes Cinder colour palettes, checks them with Cinder's own rules and sends the ones that pass. **Shared palettes** lists everything in [cinder-themes](https://github.com/superwilso/cinder-themes): search it, see each one by day and night, and install one onto the player in one click. **Themes** does the same for shared Cinder themes (a folder with a `theme.conf` and, now and then, a picture or a font), never replacing a theme you already have, and opens the theme editor, which a release carries so it works offline (`flint themes`, `flint themes install <id> <volume>`, `flint themes editor`). |
-| **Settings** | Theme, folders, the analysis cache, Last.fm key and sign-in. |
+Five places down the left side. **Home** is the one most visits need: what is new, whether it
+fits, and the button that copies it.
+
+| Place | Pages | What they do |
+|---|---|---|
+| **Home** | | **Show what would happen** plans the copy (what's added, removed, tagged, and whether it fits); **Copy to the player** then does exactly that. Says what else is waiting: plays to send, playlists changed on the player. |
+| **Library** | Check | Finds FLACs that aren't really lossless, and tags that would look wrong on the player. Press a verdict card (or Fine, for the clean files) or type to filter. |
+| | Moods | Moods and similar songs for Cinder v0.5: analyse on the PC, then send to the player. |
+| | Lyrics and SensMe | **Fetch lyrics** gets synced lyrics from LRCLIB. SensMe analyses the library, or imports Music Center's results (**Music Center folder…** when Flint can't find it). |
+| **Player** | Music | What's on each drive and whether Flint put it there, with the ratings and play counts the player keeps. |
+| | Plays and likes | Sends scrobbles to Last.fm and syncs liked songs (optionally as a Liked Songs playlist too). **Fill in play counts** gives tracks the player never counted their plays from the scrobble log. |
+| | Playlists and backup | **Take playlists back** brings playlists you changed on the player to the PC. Steps through the copies of the player's playlists, likes and settings that Flint takes on each read; **Put back** restores one. **Copy a report** for an issue. |
+| | Wi-Fi and radio | Networks to join, radio stations and the ListenBrainz token for a Cinder player with Wi-Fi. |
+| **Look** | Themes | Shared Cinder themes from [cinder-themes](https://github.com/superwilso/cinder-themes), installed in one press, never replacing a theme you already have. Opens the theme editor, which a release carries so it works offline (`flint themes`, `flint themes install <id> <volume>`, `flint themes editor`). |
+| | Palettes | Makes Cinder colour palettes, checks them with Cinder's own rules and sends the ones that pass. **Shared palettes** searches the shared ones, shows each by day and night, and installs one. |
+| **Settings** | | Folders, drives and **GB limit** (keeps room free on a drive), what goes on the copies, the Wi-Fi drive address, the Last.fm account, light or dark, the analysis cache and licences. |
+
+Everything is reachable from the keyboard: Tab and Shift+Tab move, Enter or Space presses.
 
 ![The Palettes page](docs/window-palettes.svg)
 
@@ -66,14 +75,14 @@ the player reads. Full comparison: [`docs/MUSIC_CENTER.md`](docs/MUSIC_CENTER.md
 
 ![The shared palettes](docs/window-palette-shop.svg)
 
-Only **Sync** writes music, and **Copy** is only offered for a plan you've just seen. Changing a
+Only **Home** writes music, and **Copy** is only offered for a plan you've just seen. Changing a
 setting withdraws it until you look again. Each drive shows a bar: used, this copy, free.
 
 Jobs run side by side, so a long analysis doesn't lock the window. Two jobs wait for each other only
 if they share something (the cache, the player, Last.fm), and a greyed button says what it's waiting
 for. Planning and copying wait for a running analysis, since the copies carry its results.
 
-The theme follows Windows' light/dark setting unless you pick one in Settings (or run
+Light or dark follows Windows unless you pick one under Settings ▸ Appearance and about (or run
 `flint gui --light` / `--dark`).
 
 ![Flint's window, dark](docs/window-dark.svg)
@@ -84,7 +93,8 @@ by Flint itself:
 ```
 flint gui-preview window.svg --state planned     # fresh, ready, working, done, scanning
 flint gui-preview window-dark.svg --state planned --dark
-flint gui-preview check.svg --state check        # filtered, player, sensme, likes, palettes, palette-new, palette-shop, themes, settings, signed-in
+flint gui-preview check.svg --state check        # filtered, player, backup, radio, sensme, moods, moods-setup, likes, palettes,
+                                                 # palette-new, palette-shop, themes, setup, about, settings, signed-in
 ```
 
 ## Copying a library
@@ -116,17 +126,55 @@ flint sync "D:\\Music" --to E:\\ --to F:\\ --playlists "D:\\Playlists" --apply  
   track that has none to show as they are sung, and writes `Song.lrc` beside `Song.flac` in the
   library, where Cinder and MusicBee look and where the next sync picks it up. It never replaces a
   `.lrc`, skips tracks whose tags already hold synced lyrics, and remembers the tracks LRCLIB does
-  not know so the next run does not ask again. Without `--apply` it only counts them. In the window: SensMe ▸ Fetch lyrics.
+  not know so the next run does not ask again. Without `--apply` it only counts them. In the window: Library ▸ Lyrics and SensMe ▸ Fetch lyrics.
 - Copies are written to a temp file and renamed, so an interrupted copy leaves the old file or the
   new one, never half of one. `flint-manifest.tsv` on each volume records what each copy came from.
+
+## Syncing by itself
+
+`flint watch` stays running and copies new and changed music to your player when it is plugged in,
+or (Windows) when its Wi-Fi share answers. Turn it on in the
+window with **Settings ▸ Sync by itself**, or here, once, with the player connected:
+
+```
+flint watch setup "D:\Music" --to E:\ --to F:\ --wifi "http://192.168.1.50:8081/abcd2345(-sd)"
+flint watch                    stay running
+flint watch --once             look now, and end
+flint watch status             what it last did
+flint watch stop               end the one that is running
+flint watch forget             undo the setup
+flint watch autostart on       start it when you sign in (Windows; elsewhere it prints what to add)
+```
+
+Leave out the folder, the drives or `--playlists` and it follows what you chose in the window. Setup
+puts a small `flint-pair.txt` on each drive, and Flint never writes by itself to a drive without it,
+so another stick under the same letter is left alone.
+
+**It only adds.** These wait for you to press **Copy** in the window, and are said in
+`flint watch status`: removing anything; the first copy to a player; more than 500 files or 10 GB at
+once; and a music folder that is missing, empty or short of many of the songs already on the player.
+It also leaves alone a song you deleted on the player, a file there that Flint did not write, and a
+playlist that would lose a track.
+
+It waits and tries again by itself when the card is out, the player is on USB storage, another Flint
+is copying, or the cable or Wi-Fi drops; what had arrived is not copied again. With nothing new in
+your folder it does not touch the player at all, so it does not keep its Wi-Fi awake. It looks at
+the folder every five minutes, so a copy starts within seconds of plugging in, or within a few
+minutes if the music was only just added. It does not keep the PC awake. Its log (`watch.log`) is in
+Flint's data folder and stays under 512 KB.
+
+Over Wi-Fi, give the player a fixed address in your router, or set up again when it changes; and
+the player must have *Share the drive* on. It syncs whenever it can reach the player, on the charger
+or not. Linux and macOS cannot open the address themselves: a share you have mounted there is
+treated like a drive (and looked at every few seconds while there is something to send).
 
 ## Scrobbles and liked songs
 
 The Walkman has no network, so it writes files and Flint carries them.
 
-**In the window:** Settings ▸ Last.fm. **Get a key on last.fm** opens the page that makes an API key
+**In the window:** Settings ▸ Last.fm account. **Get a key on last.fm** opens the page that makes an API key
 (any app name, no callback URL). Paste the key and secret, **Save**, then **Sign in with Last.fm**
-and approve in your browser. Flint never sees your password. Then use **Likes & plays**.
+and approve in your browser. Flint never sees your password. Then use Player ▸ Plays and likes.
 
 **From a terminal:**
 
@@ -176,7 +224,7 @@ Cinder keeps three things on the player that Sony's database has no place for: s
 play counts (`cinder_stats.tsv`), smart playlists (`cinder_views.conf`) and the playlists you make
 on the player (`cinder_playlists`). A sync never removes any of them.
 
-**Health.** *On the player* also shows what Cinder's own files on the drive say about the last
+**Health.** *Player ▸ Playlists and backup* shows what Cinder's own files on the drive say about the last
 start (version, firmware, library size, system space), and **Copy a report** puts that with the end
 of the player's logs on the clipboard, for an issue.
 
@@ -189,8 +237,8 @@ reset or a format, `flint restore E:\` lists them and `flint restore E:\ "<name>
 back; it copies the player as it is first, so the restore can be undone. `flint backup E:\` takes a
 copy by hand.
 
-**In the window**, *On the player* shows each album's stars and plays, and counts the rated tracks,
-the smart playlists and the playlists made on the player. The log names each one.
+**In the window**, *Player ▸ Music* shows each album's stars and plays, and counts the rated and
+played tracks; *Playlists and backup* counts the smart playlists and the playlists made on the player.
 
 ```
 flint stats E:\ --to F:\                     show ratings, counts and smart playlists
@@ -221,7 +269,7 @@ A Cinder player with Wi-Fi reads three files from its internal memory, and Flint
 networks to join (`cinder_wifi.txt`, taken in the next time Wi-Fi turns on, then deleted), internet
 radio stations (`cinder_radio.txt`) and the ListenBrainz token (`cinder_listenbrainz.txt`).
 
-**In the window:** On the player ▸ Wi-Fi and radio.
+**In the window:** Player ▸ Wi-Fi and radio.
 
 **From a terminal:**
 
@@ -263,6 +311,9 @@ cached by audio content, so moved or retagged files aren't decoded again.
 what would look wrong on the player: an album folder that would show as several albums (a
 compilation with no album artist, or files that disagree), tracks with no number, and files with no
 artist or title. Fix them in your tagger before the copy.
+
+`flint lint "D:\\Music" "D:\\Playlists"` also lists folders with no cover, the same song filed
+twice, playlist lines that name no file, and tracks with no lyrics. It changes nothing.
 
 ## Layout
 

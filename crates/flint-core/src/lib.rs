@@ -1,6 +1,7 @@
 //! Flint's library. The command-line tool (`crates/flint`) is a thin layer over this.
 
 pub mod apply;
+pub mod autostart;
 pub mod backup;
 pub mod cache;
 pub mod engine;
@@ -14,6 +15,7 @@ pub mod library;
 pub mod likes;
 pub mod lint;
 pub mod localtime;
+pub mod lock;
 pub mod lossless;
 pub mod lyrics;
 pub mod md5;
@@ -30,4 +32,5 @@ pub mod sync;
 pub mod tags;
 pub mod theme;
 pub mod views;
+pub mod watch;
 pub mod xml;

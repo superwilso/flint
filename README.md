@@ -132,8 +132,9 @@ flint sync "D:\\Music" --to E:\\ --to F:\\ --playlists "D:\\Playlists" --apply  
 
 ## Syncing by itself
 
-`flint watch` stays running and copies new and changed music to your player when it is plugged in,
-or (Windows) when its Wi-Fi share answers. Turn it on in the
+`flint watch` stays running and copies new and changed music to your player when it is plugged in
+by USB. Over Wi-Fi it copies by itself only while the player is charging, which today's Cinder
+cannot report: **for now, syncing by itself means USB.** Turn it on in the
 window with **Settings ▸ Sync by itself**, or here, once, with the player connected:
 
 ```
@@ -163,10 +164,14 @@ the folder every five minutes, so a copy starts within seconds of plugging in, o
 minutes if the music was only just added. It does not keep the PC awake. Its log (`watch.log`) is in
 Flint's data folder and stays under 512 KB.
 
-Over Wi-Fi, give the player a fixed address in your router, or set up again when it changes; and
-the player must have *Share the drive* on. It syncs whenever it can reach the player, on the charger
-or not. Linux and macOS cannot open the address themselves: a share you have mounted there is
-treated like a drive (and looked at every few seconds while there is something to send).
+**Over Wi-Fi** (needs a later Cinder that says whether it is charging): give the player a fixed
+address in your router, or set up again when it changes, and keep *Share the drive* on. Flint asks
+the player, and copies only if it says it is charging; it stops if the charger is pulled. A player
+that cannot say is asked once after your music changes, never on a timer. A mounted share or mapped
+drive letter counts as Wi-Fi, not as a cable; Linux and macOS need one, as they cannot open the
+address themselves. If Flint was not given the player's Wi-Fi address (`--wifi`, or **Use address**
+in the window), a mapped drive is never synced by itself. **Copy** and `flint sync` over Wi-Fi work
+as before.
 
 ## Scrobbles and liked songs
 

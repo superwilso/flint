@@ -71,7 +71,12 @@ pub fn run(args: &[String]) -> Result<(), String> {
     // Before the library is read: with no model there is nothing to wait for.
     let model = flint_moods::engine::load(&home, model.as_deref())?;
     let tracks = recordings(&paths)?;
-    eprintln!("{} files, {} distinct recordings", paths.len(), tracks.len());
+    let (files, distinct) = (paths.len(), tracks.len());
+    eprintln!(
+        "{files} file{}, {distinct} distinct recording{}",
+        flint_core::plural(files),
+        flint_core::plural(distinct)
+    );
     let files: Vec<_> = tracks.into_iter().collect();
     let stop = flint_moods::stop_file();
     let options = Options { cache: &home, out: &out, jobs, rebuild, stop: stop.as_deref() };

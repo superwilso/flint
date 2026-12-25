@@ -52,14 +52,16 @@ impl Finding {
                 format!("{folder}: shows as {} albums: {}", albums.len(), names.join(", "))
             }
             Finding::NoTrackNumber { folder, files } => {
-                format!("{folder}: {files} track(s) with no number, so out of order")
+                format!("{folder}: {files} track{} with no number, so out of order", crate::plural(*files))
             }
             Finding::NoTags { file } => format!("{file}: no artist or title"),
             Finding::TooWide { file, bits } => {
                 format!("{file}: {bits}-bit, which the player cannot play; Flint copies it as 24-bit when FFmpeg is installed")
             }
             Finding::NoCover { folder } => format!("{folder}: no cover"),
-            Finding::NoLyrics { folder, files, of } => format!("{folder}: no lyrics for {files} of {of} track(s)"),
+            Finding::NoLyrics { folder, files, of } => {
+                format!("{folder}: no lyrics for {files} of {of} track{}", crate::plural(*of))
+            }
             Finding::Duplicate { files } => format!("the same song {} times: {}", files.len(), files.join(", ")),
             Finding::MissingFile { playlist, line } => format!("{playlist}: names a file that is not there: {line}"),
         }
@@ -277,7 +279,7 @@ mod tests {
                 "Bare: no cover",
                 "the same song 2 times: Bare/01.flac, Good/01.flac",
                 "mix.m3u8: names a file that is not there: Good/gone.flac",
-                "Bare: no lyrics for 1 of 1 track(s)",
+                "Bare: no lyrics for 1 of 1 track",
             ]
         );
     }

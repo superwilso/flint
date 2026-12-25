@@ -1,5 +1,14 @@
 //! Flint's library. The command-line tool (`crates/flint`) is a thin layer over this.
 
+/// The plural ending for `n` of something: "1 file", "2 files".
+pub fn plural<T: PartialEq + From<u8>>(n: T) -> &'static str {
+    if n == T::from(1) {
+        ""
+    } else {
+        "s"
+    }
+}
+
 pub mod apply;
 pub mod autostart;
 pub mod backup;

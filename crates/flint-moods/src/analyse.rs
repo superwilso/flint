@@ -145,7 +145,8 @@ fn run(
     cancelled(o.stop)?;
     write(o.out, &data).map_err(shown(o.out))?;
     let seconds = start.elapsed().as_secs_f64();
-    println!("{} tracks, {hits} cached, 0 failed, {} bytes, {seconds:.2}s", rows.len(), data.len());
+    let tracks = flint_core::plural(rows.len());
+    println!("{} track{tracks}, {hits} cached, 0 failed, {} bytes, {seconds:.2}s", rows.len(), data.len());
     if new > 0 {
         println!("{:.2} new recordings/s", new as f64 / seconds.max(0.001));
     }

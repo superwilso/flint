@@ -7,6 +7,7 @@
 
 use super::*;
 use crate::{Job, VolumeFacts};
+use flint_core::plural;
 
 const CARD_PAD: i32 = 16;
 /// A drive with something chosen, and an empty slot, which has less to say.
@@ -153,13 +154,14 @@ fn headline(m: &Model) -> (String, String) {
         let bytes: u64 = m.dest.iter().flatten().map(|d| d.to_copy).sum();
         let albums: usize = m.dest.iter().flatten().map(|d| d.albums).sum();
         return if bytes == 0 {
-            say("Nothing new to copy", "Anything ticked below is removed when you press Copy.")
+            say("Nothing new to copy", "Copy also does the removals listed below, and removes what you tick.")
         } else {
             (
                 format!("{} to copy", flint_core::space::human(bytes)),
                 format!(
-                    "{} albums. Nothing has been written yet: Copy does exactly what is listed below.",
-                    thousands(albums)
+                    "{} album{}. Nothing has been written yet: Copy does exactly what is listed below.",
+                    thousands(albums),
+                    plural(albums)
                 ),
             )
         };
@@ -202,7 +204,7 @@ fn meter(m: &Model, i: usize, y: i32, inner: i32, out: &mut Vec<Widget>) {
         let new = if facts.to_copy == 0 {
             "Nothing to copy".to_string()
         } else {
-            format!("{} to copy in {} albums", human(facts.to_copy), thousands(facts.albums))
+            format!("{} to copy in {} album{}", human(facts.to_copy), thousands(facts.albums), plural(facts.albums))
         };
         let free = facts.budget.saturating_sub(facts.on_device + facts.to_copy);
         format!(
@@ -225,7 +227,8 @@ fn from_line(m: &Model) -> String {
     let path = |p: &Option<std::path::PathBuf>| p.as_deref().map(short).unwrap_or_default();
     let mut s = format!("Music from {}", path(&m.library));
     if let Some(src) = m.source {
-        s += &format!(" ({} tracks, {})", thousands(src.files), flint_core::space::human(src.bytes));
+        let size = flint_core::space::human(src.bytes);
+        s += &format!(" ({} track{}, {size})", thousands(src.files), flint_core::plural(src.files));
     }
     if m.playlists.is_some() {
         s += &format!(", playlists from {}", path(&m.playlists));

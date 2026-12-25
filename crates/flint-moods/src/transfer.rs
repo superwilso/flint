@@ -59,7 +59,9 @@ pub fn run(
     let conversions = read_pairs(pairs)?;
     let (locations, total) = matches(scan()?, &rows, &conversions)?;
     let placed: usize = locations.values().map(Vec::len).sum();
-    println!("{}/{} recordings matched, {} unmatched files", locations.len(), rows.len(), total - placed);
+    let (all, left) = (rows.len(), total - placed);
+    let (of, unmatched) = (flint_core::plural(all), flint_core::plural(left));
+    println!("{}/{all} recording{of} matched, {left} unmatched file{unmatched}", locations.len());
     match action {
         Action::Explore { library } => {
             let directory = pairs.parent().ok_or("missing cache folder")?;

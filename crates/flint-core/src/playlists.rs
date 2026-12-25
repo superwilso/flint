@@ -231,12 +231,17 @@ pub fn pull(
             (r, f) => format!(" ({r} written as a path below the music folder, {f} left as the player wrote them)"),
         };
         if !apply {
-            log(&format!("would pull  {} — {} track(s){note}", list.name, list.tracks));
+            log(&format!("would pull  {} — {} track{}{note}", list.name, list.tracks, crate::plural(list.tracks)));
             continue;
         }
-        let already = fs::read_to_string(&dst).ok();
         let step = (|| -> io::Result<()> {
-            if already.as_deref() != Some(pc.body.as_str()) {
+            // As bytes: a PC playlist that is not UTF-8 is still one to keep.
+            let already = match fs::read(&dst) {
+                Ok(b) => Some(b),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+                Err(e) => return Err(e),
+            };
+            if already.as_deref() != Some(pc.body.as_bytes()) {
                 fs::create_dir_all(to)?;
                 if already.is_some() {
                     let bak: PathBuf = to.join(format!("{}.bak", list.file));
@@ -257,7 +262,7 @@ pub fn pull(
             continue;
         }
         report.pulled += 1;
-        log(&format!("pulled  {} — {} track(s){note}", list.name, list.tracks));
+        log(&format!("pulled  {} — {} track{}{note}", list.name, list.tracks, crate::plural(list.tracks)));
         let Some(clean) = without_stamp(&list.body) else { continue };
         match write_through_temp(&drive.join(FOLDER).join(&list.file), &clean) {
             Ok(()) => report.cleared += 1,
@@ -457,5 +462,17 @@ mod tests {
         assert!(lines[0].contains("EDITED mark is still on"), "{lines:?}");
         // And the player's own folder is refused as a destination outright.
         assert!(pull(&drive, &drive.join(FOLDER), None, true, &mut |_| {}).is_err());
+    }
+
+    /// A PC playlist saved as Windows-1252 read as "no file there" and was written over.
+    #[test]
+    fn a_pc_playlist_that_is_not_utf8_is_still_kept_as_bak() {
+        let dir = Dir::new("cp1252");
+        let drive = player_with(&dir, &[("late.m3u8", SAMPLE)]);
+        let to = dir.0.join("pc-playlists");
+        fs::create_dir_all(&to).unwrap();
+        fs::write(to.join("late.m3u8"), b"#EXTM3U\nCaf\xe9/one.flac\n").unwrap();
+        pull(&drive, &to, None, true, &mut |_| {}).unwrap();
+        assert_eq!(fs::read(to.join("late.m3u8.bak")).unwrap(), b"#EXTM3U\nCaf\xe9/one.flac\n");
     }
 }

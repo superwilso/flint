@@ -43,8 +43,12 @@ pub(super) fn music(m: &Model, inner: i32, mut y: i32, bottom: i32, out: &mut Ve
         &[
             (thousands(flint_n), from.as_str(), Tone::Plain),
             (thousands(other_n), others.as_str(), if other_n > 0 { Tone::Caution } else { Tone::Plain }),
-            (thousands(m.player.rated), "tracks rated", Tone::Plain),
-            (thousands(m.player.counted), "tracks played", Tone::Plain),
+            (thousands(m.player.rated), if m.player.rated == 1 { "track rated" } else { "tracks rated" }, Tone::Plain),
+            (
+                thousands(m.player.counted),
+                if m.player.counted == 1 { "track played" } else { "tracks played" },
+                Tone::Plain,
+            ),
         ],
     ) + 14;
     if m.player.albums.is_empty() {
@@ -415,12 +419,12 @@ pub(super) fn likes(m: &Model, inner: i32, mut y: i32, bottom: i32, out: &mut Ve
         y,
         inner,
         &[
-            (thousands(plays), "plays to send", Tone::Plain),
-            (thousands(skips), "skips, not sent", Tone::Dim),
+            (thousands(plays), if plays == 1 { "play to send" } else { "plays to send" }, Tone::Plain),
+            (thousands(skips), if skips == 1 { "skip, not sent" } else { "skips, not sent" }, Tone::Dim),
             (thousands(m.player.likes), "liked on player", Tone::Plain),
             (
                 thousands(m.player.unreadable),
-                "unreadable rows",
+                if m.player.unreadable == 1 { "unreadable row" } else { "unreadable rows" },
                 if m.player.unreadable > 0 { Tone::Caution } else { Tone::Plain },
             ),
         ],

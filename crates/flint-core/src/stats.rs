@@ -299,10 +299,16 @@ pub fn follow_player(roots: &[PathBuf], apply: bool, log: &mut dyn FnMut(&str)) 
     let mut stats = Stats::load(&stats_path);
     let report = follow(&mut stats, |player| pc_path(roots, player).map(|pc| pc.is_file()));
     if report.moved > 0 {
+        let history = match (report.moved, apply) {
+            (1, true) => "its history went with it",
+            (1, false) => "its history would go with it",
+            (_, true) => "their history went with them",
+            (_, false) => "their history would go with them",
+        };
         log(&format!(
-            "ratings and play counts: {} track(s) moved between internal memory and the card{}",
+            "ratings and play counts: {} track{} moved between internal memory and the card; {history}",
             report.moved,
-            if apply { "; their history went with them" } else { "; their history would go with them" }
+            crate::plural(report.moved)
         ));
         if apply {
             stats.save(&stats_path).map_err(|e| format!("{}: {e}", stats_path.display()))?;
@@ -310,8 +316,13 @@ pub fn follow_player(roots: &[PathBuf], apply: bool, log: &mut dyn FnMut(&str)) 
     }
     if report.missing > 0 {
         log(&format!(
-            "ratings and play counts: {} track(s) are no longer on the player. Their history is kept in case they come back",
-            report.missing
+            "ratings and play counts: {} {}",
+            report.missing,
+            if report.missing == 1 {
+                "track is no longer on the player. Its history is kept in case it comes back"
+            } else {
+                "tracks are no longer on the player. Their history is kept in case they come back"
+            }
         ));
     }
     Ok(report)
@@ -346,6 +357,7 @@ pub fn seed_player(
     apply: bool,
     log: &mut dyn FnMut(&str),
 ) -> Result<PlayerReport, String> {
+    let roots: Vec<PathBuf> = roots.iter().map(|r| drive_root(r)).collect();
     let Some(internal) = roots.first() else {
         return Err("no player drive given".into());
     };
@@ -384,12 +396,21 @@ pub fn seed_player(
 
     log(&format!("on the player: {} rated, {} counted", report.rated, report.counted));
     log(&format!(
-        "history: {} listen(s) in the scrobble log; {} tagged file(s) on the player",
-        report.history, report.files
+        "history: {} listen{} in the scrobble log; {} tagged file{} on the player",
+        report.history,
+        crate::plural(report.history),
+        report.files,
+        crate::plural(report.files)
     ));
     log(&format!(
-        "to seed: {} track(s), {} play(s). Left alone: {} already counted. Not placed: {} matched nothing, {} matched more than one file",
-        report.seeded.tracks, report.seeded.plays, report.seeded.kept, report.seeded.unmatched, report.seeded.ambiguous
+        "to seed: {} track{}, {} play{}. Left alone: {} already counted. Not placed: {} matched nothing, {} matched more than one file",
+        report.seeded.tracks,
+        crate::plural(report.seeded.tracks),
+        report.seeded.plays,
+        crate::plural(report.seeded.plays),
+        report.seeded.kept,
+        report.seeded.unmatched,
+        report.seeded.ambiguous
     ));
     if apply && report.seeded.tracks > 0 {
         stats.save(&stats_path).map_err(|e| format!("{}: {e}", stats_path.display()))?;
@@ -613,7 +634,7 @@ mod tests {
         let dry = follow_player(&roots, false, &mut |l| lines.push(l.to_string())).unwrap();
         assert_eq!(dry.moved, 1);
         assert_eq!(std::fs::read_to_string(int.join(FILE_NAME)).unwrap(), before, "a dry run wrote the file");
-        assert!(lines[0].contains("would go with them"), "{lines:?}");
+        assert!(lines[0].contains("would go with it"), "{lines:?}");
         follow_player(&roots, true, &mut |_| {}).unwrap();
         let after = std::fs::read_to_string(int.join(FILE_NAME)).unwrap();
         assert!(

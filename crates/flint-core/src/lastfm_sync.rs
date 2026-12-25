@@ -40,6 +40,8 @@ pub fn scrobble(
     cancel: &dyn Fn() -> bool,
     say: &mut dyn FnMut(String),
 ) -> Result<ScrobbleReport, String> {
+    // A volume may be given as its MUSIC folder; these files are on the drive itself.
+    let roots: Vec<PathBuf> = roots.iter().map(|r| crate::stats::drive_root(r)).collect();
     let mut report = ScrobbleReport::default();
     let mut found = Vec::new();
     let mut by_player_total = 0;
@@ -49,28 +51,34 @@ pub fn scrobble(
             say(format!("{}: no .scrobbler.log", root.display()));
             continue;
         }
-        let body = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let log = scrobblelog::parse(&body);
-        let mark = player_mark(root);
+        let (log, _) = read_log(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let mark = player_mark(&root);
         let (by_player, plays): (Vec<_>, Vec<_>) =
             log.plays_to_send().into_iter().partition(|e| mark.is_some_and(|m| e.timestamp <= m));
         if !by_player.is_empty() {
-            say(format!("    {} play(s) the player already sent to Last.fm: left out", thousands(by_player.len())));
+            let n = by_player.len();
+            say(format!("    {} play{} the player already sent to Last.fm: left out", thousands(n), crate::plural(n)));
         }
         by_player_total += by_player.len();
         say(format!(
-            "{}: {} play(s) to send{}{}",
+            "{}: {} play{} to send{}{}",
             path.display(),
             thousands(plays.len()),
+            crate::plural(plays.len()),
             if log.entries.len() > log.plays().count() {
-                format!(", {} skipped-track row(s) left alone", log.entries.len() - log.plays().count())
+                let n = log.entries.len() - log.plays().count();
+                format!(", {n} skipped-track row{} left alone", crate::plural(n))
             } else {
                 String::new()
             },
             if log.unreadable.is_empty() {
                 String::new()
             } else {
-                format!(", {} row(s) this version cannot read (kept)", log.unreadable.len())
+                format!(
+                    ", {} row{} this version cannot read (kept)",
+                    log.unreadable.len(),
+                    crate::plural(log.unreadable.len())
+                )
             }
         ));
         for (line, _, why) in &log.unreadable {
@@ -106,7 +114,7 @@ pub fn scrobble(
         for batch in plays.chunks(lastfm::BATCH) {
             if cancel() {
                 report.stopped = Some("stopped before the next batch".into());
-                rewrite(path, log, &accepted_rows, &refused_rows, &mut report, say)?;
+                rewrite(path, &accepted_rows, &refused_rows, &mut report, say)?;
                 break 'volumes;
             }
             // What goes over the wire carries real UTC; what comes out of the file is found by
@@ -148,7 +156,7 @@ pub fn scrobble(
         report.accepted += accepted;
         report.ignored += ignored;
         say(format!("{}: {} accepted, {} ignored by Last.fm", path.display(), thousands(accepted), ignored));
-        rewrite(path, log, &accepted_rows, &refused_rows, &mut report, say)?;
+        rewrite(path, &accepted_rows, &refused_rows, &mut report, say)?;
         if report.stopped.is_some() {
             break;
         }
@@ -184,6 +192,8 @@ fn player_mark(root: &Path) -> Option<i64> {
 /// read the drive can then scrobble as the account, as with Flint's own file; deleting the file
 /// from the drive, or revoking the session on last.fm, stops it.
 pub fn give_player(roots: &[PathBuf], creds: &lastfm::Credentials, say: &mut dyn FnMut(String)) -> Result<(), String> {
+    // A volume may be given as its MUSIC folder; these files are on the drive itself.
+    let roots: Vec<PathBuf> = roots.iter().map(|r| crate::stats::drive_root(r)).collect();
     if !creds.is_ready() {
         return Err("sign in to Last.fm first: the player needs the session".into());
     }
@@ -198,12 +208,38 @@ pub fn give_player(roots: &[PathBuf], creds: &lastfm::Credentials, say: &mut dyn
 /// Last.fm's ignored-message code for a timestamp more than 14 days old: it will never be taken.
 const TOO_OLD: u32 = 3;
 
+/// Lines of a log that are not UTF-8, as text (the key) and as they are in the file.
+type Odd = std::collections::HashMap<String, Vec<u8>>;
+
+/// A scrobbler log. A line that is not UTF-8 (half a character, from a battery that died while it
+/// was being written) is one more row Flint cannot read: kept, byte for byte, and not sent.
+fn read_log(path: &Path) -> std::io::Result<(scrobblelog::Log, Odd)> {
+    let bytes = std::fs::read(path)?;
+    let odd: Odd = bytes
+        .split(|&b| b == b'\n')
+        .map(|line| line.strip_suffix(b"\r").unwrap_or(line))
+        .filter(|line| std::str::from_utf8(line).is_err())
+        .map(|line| (String::from_utf8_lossy(line).into_owned(), line.to_vec()))
+        .collect();
+    let text = String::from_utf8_lossy(&bytes);
+    let mut log = scrobblelog::parse(&text);
+    let unreadable = &mut log.unreadable;
+    log.entries.retain(|e| {
+        let bad = odd.contains_key(&e.raw);
+        if bad {
+            let number = text.lines().position(|l| l == e.raw).map_or(0, |n| n + 1);
+            unreadable.push((number, e.raw.clone(), "not UTF-8".into()));
+        }
+        !bad
+    });
+    Ok((log, odd))
+}
+
 /// The file beside each `.scrobbler.log` that keeps the plays Last.fm refused for good.
 pub const REFUSED_LOG: &str = ".scrobbler.refused.log";
 
 fn rewrite(
     path: &Path,
-    log: &scrobblelog::Log,
     sent: &[scrobblelog::Entry],
     refused: &[(scrobblelog::Entry, String)],
     report: &mut ScrobbleReport,
@@ -212,27 +248,37 @@ fn rewrite(
     if sent.is_empty() && refused.is_empty() {
         return Ok(());
     }
+    // Read again: over Wi-Fi the player may have added plays since the log was read to send it.
+    let (log, odd) = read_log(path).map_err(|e| format!("{}: {e}", path.display()))?;
     // The refused rows are written BEFORE they leave the log, so a pulled cable between the two
     // leaves a row in both files rather than in neither.
     if !refused.is_empty() {
         let out = path.with_file_name(REFUSED_LOG);
-        let mut body = std::fs::read_to_string(&out).unwrap_or_default();
+        let mut body = match std::fs::read(&out) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(e) => return Err(format!("{}: {e}", out.display())),
+        };
         if body.is_empty() {
-            body.push_str("# Plays Last.fm refused for good (more than 14 days old), moved here by Flint.\n");
-            body.push_str("# Each row is as the player wrote it, after a line saying why.\n");
+            body.extend_from_slice(b"# Plays Last.fm refused for good (more than 14 days old), moved here by Flint.\n");
+            body.extend_from_slice(b"# Each row is as the player wrote it, after a line saying why.\n");
         }
         for (entry, why) in refused {
-            body.push_str(&format!("# {why}\n{}\n", entry.raw));
+            body.extend_from_slice(format!("# {why}\n{}\n", entry.raw).as_bytes());
         }
-        write_atomic(&out, &body).map_err(|e| format!("{}: {e}", out.display()))?;
+        crate::cache::write_atomic(&out, &body).map_err(|e| format!("{}: {e}", out.display()))?;
     }
     let mut gone: Vec<scrobblelog::Entry> = sent.to_vec();
     gone.extend(refused.iter().map(|(e, _)| e.clone()));
-    let body = scrobblelog::rewrite(log, &gone);
-    write_atomic(path, &body).map_err(|e| format!("{}: {e}", path.display()))?;
-    say(format!("    {} row(s) removed from the log", thousands(sent.len())));
+    let mut body = Vec::new();
+    for line in scrobblelog::rewrite(&log, &gone).lines() {
+        body.extend_from_slice(odd.get(line).map_or(line.as_bytes(), Vec::as_slice));
+        body.push(b'\n');
+    }
+    crate::cache::write_atomic(path, &body).map_err(|e| format!("{}: {e}", path.display()))?;
+    say(format!("    {} row{} removed from the log", thousands(sent.len()), crate::plural(sent.len())));
     if !refused.is_empty() {
-        say(format!("    {} row(s) moved to {REFUSED_LOG}", thousands(refused.len())));
+        say(format!("    {} row{} moved to {REFUSED_LOG}", thousands(refused.len()), crate::plural(refused.len())));
     }
     report.removed += sent.len();
     Ok(())
@@ -281,6 +327,8 @@ pub fn likes(
     cancel: &dyn Fn() -> bool,
     say: &mut dyn FnMut(String),
 ) -> Result<LikesReport, String> {
+    // A volume may be given as its MUSIC folder; these files are on the drive itself.
+    let roots: Vec<PathBuf> = roots.iter().map(|r| crate::stats::drive_root(r)).collect();
     let volumes: Vec<likes::Volume> = roots
         .iter()
         .enumerate()
@@ -288,27 +336,47 @@ pub fn likes(
         .collect();
 
     // ── the player ──
+    let state = likes::State::load(state_path).map_err(|e| format!("{}: {e}", state_path.display()))?;
     let present: Vec<&likes::Volume> = volumes.iter().filter(|v| v.present()).collect();
     let device = if present.is_empty() {
         likes::Source::missing("device", "the player is not connected — nothing read, nothing removed")
     } else {
         let mut tracks = Vec::new();
+        let (mut listed, mut unreadable) = (false, None);
         for volume in &present {
-            tracks.extend(likes::read_loved(volume));
+            match likes::read_loved(volume) {
+                Ok(Some(loved)) => {
+                    listed = true;
+                    tracks.extend(loved);
+                }
+                Ok(None) => {}
+                Err(e) => unreadable = Some(format!("{}: {e}", volume.loved_path().display())),
+            }
         }
+        let had_likes = state.snapshots.get("device").is_some_and(|s| !s.is_empty());
         let mut source = likes::Source::from_tracks("device", tracks);
         if present.iter().any(|v| v.import_pending()) {
             source.additive_only = true;
             source.note = "an earlier push is still waiting for the player to merge it — additive only".into();
+        }
+        if let Some(why) = unreadable {
+            source = likes::Source::missing("device", &format!("{why} — nothing read, nothing removed"));
+        } else if !listed && had_likes {
+            // A reset player, or only the card: no list is not an empty list.
+            source = likes::Source::missing(
+                "device",
+                "the player has no cinder_loved.tsv — nothing read, nothing removed (after a reset, \
+                 delete likes-state.tsv to send your likes back to it)",
+            );
         }
         source
     };
     say(format!(
         "player: {}",
         if device.available {
-            format!("{} liked track(s)", thousands(device.tracks.len()))
+            format!("{} liked track{}", thousands(device.tracks.len()), crate::plural(device.tracks.len()))
         } else {
-            "not connected".into()
+            if present.is_empty() { "not connected" } else { "liked list not read" }.into()
         }
     ));
 
@@ -340,13 +408,16 @@ pub fn likes(
     say(format!(
         "Last.fm: {}",
         if lastfm_source.available {
-            format!("{} loved track(s)", thousands(lastfm_source.tracks.len()))
+            format!(
+                "{} loved track{}",
+                thousands(lastfm_source.tracks.len()),
+                crate::plural(lastfm_source.tracks.len())
+            )
         } else {
             lastfm_source.note.clone()
         }
     ));
 
-    let state = likes::State::load(state_path);
     let mut plan = likes::plan(&state, &device, &lastfm_source, opts);
     match opts.direction {
         likes::Direction::Both => {}
@@ -360,8 +431,9 @@ pub fn likes(
         say(format!("  note: {note}"));
     }
     say(format!(
-        "merged: {} liked track(s) — to the player: {} to add, {} to remove; to Last.fm: {} to love, {} to unlove",
+        "merged: {} liked track{} — to the player: {} to add, {} to remove; to Last.fm: {} to love, {} to unlove",
         thousands(plan.liked.len()),
+        crate::plural(plan.liked.len()),
         plan.device_add.len(),
         plan.device_remove.len(),
         plan.lastfm_love.len(),
@@ -425,10 +497,12 @@ pub fn likes(
 
     // ── the player: the whole list, to the internal volume (where cinder_liked.conf lives) ──
     let held = plan.held(likes::Side::Player);
-    if let Some(volume) = present.first().filter(|_| opts.direction != likes::Direction::ToLastfm) {
+    let writable = device.available && opts.direction != likes::Direction::ToLastfm;
+    if let Some(volume) = present.first().filter(|_| writable) {
         let tracks: Vec<likes::Track> = held.values().cloned().collect();
         likes::write_import(volume, &tracks).map_err(|e| format!("{}: {e}", volume.import_path().display()))?;
-        say(format!("player: {} track(s) written to {}", thousands(tracks.len()), volume.import_path().display()));
+        let (n, to) = (tracks.len(), volume.import_path());
+        say(format!("player: {} track{} written to {}", thousands(n), crate::plural(n), to.display()));
         say("        Cinder merges it on the next start and renames it .done".into());
         report.pushed = true;
     }
@@ -443,11 +517,13 @@ pub fn likes(
             let rows = likes::playlist_rows(&held, &index);
             likes::write_playlist(volume, &rows).map_err(|e| format!("{}: {e}", volume.playlist_path().display()))?;
             say(format!(
-                "{}: {} of {} liked track(s) found among {} file(s) — {}",
+                "{}: {} of {} liked track{} found among {} file{} — {}",
                 volume.label,
                 rows.len(),
                 held.len(),
+                crate::plural(held.len()),
                 thousands(seen),
+                crate::plural(seen),
                 volume.playlist_path().display()
             ));
         }
@@ -508,6 +584,17 @@ mod tests {
         A\tAl\tFirst\t1\t200\tL\t1700000000\t\n\
         A\tAl\tSecond\t2\t200\tS\t1700000300\t\n";
 
+    /// Flint is often given the player's `MUSIC` folder; the log is one folder up, on the drive.
+    #[test]
+    fn a_volume_given_as_its_music_folder_still_finds_the_log() {
+        let vol = tmp("music-folder");
+        std::fs::create_dir_all(vol.join("MUSIC")).unwrap();
+        std::fs::write(vol.join(".scrobbler.log"), LOG).unwrap();
+        let creds = lastfm::Credentials::default();
+        let report = scrobble(&[vol.join("MUSIC")], creds, false, &|| false, &mut |_| {}).unwrap();
+        assert_eq!(report.found, 1);
+    }
+
     /// Plays Last.fm took leave the log; plays it refused for good leave it too, into the refused
     /// log with the reason, before the log is rewritten; everything else stays.
     #[test]
@@ -523,7 +610,7 @@ mod tests {
         let row = |t: &str| log.entries.iter().find(|e| e.track == t).unwrap().clone();
         let mut report = ScrobbleReport::default();
         let refused = vec![(row("Old"), "Timestamp too old (code 3)".to_string())];
-        rewrite(&path, &log, &[row("Taken")], &refused, &mut report, &mut |_| {}).unwrap();
+        rewrite(&path, &[row("Taken")], &refused, &mut report, &mut |_| {}).unwrap();
         let left = std::fs::read_to_string(&path).unwrap();
         let moved = std::fs::read_to_string(vol.join(REFUSED_LOG)).unwrap();
         let _ = std::fs::remove_dir_all(&vol);
@@ -545,7 +632,7 @@ mod tests {
         assert_eq!(report.found, 1, "one play; the skip is not sent");
         assert_eq!(report.removed, 0);
         assert_eq!(std::fs::read_to_string(vol.join(".scrobbler.log")).unwrap(), LOG, "a dry run wrote");
-        assert!(lines.iter().any(|l| l.contains("1 play(s) to send")), "{lines:#?}");
+        assert!(lines.iter().any(|l| l.contains("1 play to send")), "{lines:#?}");
         let _ = std::fs::remove_dir_all(&vol);
     }
 
@@ -646,5 +733,100 @@ mod tests {
         assert_eq!(report.plan.liked.len(), 2);
         assert!(!state.exists(), "a comparison saved state");
         let _ = std::fs::remove_dir_all(&vol);
+    }
+
+    fn compare(vol: &Path, say: &mut dyn FnMut(String)) -> Result<LikesReport, String> {
+        likes(
+            std::slice::from_ref(&vol.to_path_buf()),
+            lastfm::Credentials::default(),
+            &vol.join("likes-state.tsv"),
+            &likes::Options::default(),
+            &|_, _, _| false,
+            false,
+            false,
+            &|| false,
+            say,
+        )
+    }
+
+    const STATE: &str = "snapshot\tdevice\n\tA\tFirst\n\tB\tSecond\nliked\n\tA\tFirst\n\tB\tSecond\n";
+
+    /// A liked list that cannot be read, or is not there (a reset player, or only the card
+    /// connected), is not a list with nothing in it: that unloved every track on Last.fm.
+    #[test]
+    fn a_liked_list_that_is_missing_or_unreadable_removes_nothing() {
+        for (name, list) in [("missing", None), ("garbled", Some(b"A\tFirst\xff\n".to_vec()))] {
+            let vol = tmp(&format!("likes-{name}"));
+            std::fs::write(vol.join("likes-state.tsv"), STATE).unwrap();
+            if let Some(list) = list {
+                std::fs::write(vol.join(likes::LOVED_TSV), list).unwrap();
+            }
+            let report = compare(&vol, &mut |_| {}).unwrap();
+            let _ = std::fs::remove_dir_all(&vol);
+            assert!(!report.device, "{name}");
+            assert_eq!(report.plan.liked.len(), 2, "{name}: {:?}", report.plan.liked);
+        }
+    }
+
+    /// The memory of the last run is not replaced by an empty one because it could not be read.
+    #[test]
+    fn a_likes_state_that_cannot_be_read_stops_the_run() {
+        let vol = tmp("likes-badstate");
+        std::fs::write(vol.join("likes-state.tsv"), b"liked\n\tSigur R\xf3s\tX\n").unwrap();
+        std::fs::write(vol.join(likes::LOVED_TSV), "A\tFirst\n").unwrap();
+        let got = compare(&vol, &mut |_| {});
+        let _ = std::fs::remove_dir_all(&vol);
+        assert!(got.is_err_and(|e| e.contains("likes-state.tsv")));
+    }
+
+    /// Over Wi-Fi the player goes on playing while Flint sends: a play it writes meanwhile is
+    /// still in the log afterwards.
+    #[test]
+    fn a_play_written_during_the_run_stays_in_the_log() {
+        let vol = tmp("appended");
+        let path = vol.join(".scrobbler.log");
+        std::fs::write(&path, LOG).unwrap();
+        std::fs::write(vol.join(PLAYER_MARK), "1700000000\n").unwrap();
+        let new = "A\tAl\tNew\t3\t200\tL\t1700000900\t\n";
+        let mut say = |line: String| {
+            if line.contains("already sent") {
+                std::fs::write(&path, format!("{LOG}{new}")).unwrap();
+            }
+        };
+        scrobble(std::slice::from_ref(&vol), lastfm::Credentials::default(), true, &|| false, &mut say).unwrap();
+        let left = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_dir_all(&vol);
+        assert!(left.contains(new) && !left.contains("\tFirst\t"), "{left}");
+    }
+
+    /// Half a character, from a battery that died mid-write, made every later send fail. The
+    /// row is kept as it is, byte for byte.
+    #[test]
+    fn a_bad_byte_in_the_log_does_not_stop_the_other_plays() {
+        let vol = tmp("badbyte");
+        let path = vol.join(".scrobbler.log");
+        let mut body = LOG.as_bytes().to_vec();
+        body.extend_from_slice(b"Bj\xc3\tAl\tCut\t1\t200\tL\t1700000600\t\n");
+        std::fs::write(&path, &body).unwrap();
+        std::fs::write(vol.join(PLAYER_MARK), "1700000000\n").unwrap();
+        let report = scrobble(std::slice::from_ref(&vol), lastfm::Credentials::default(), true, &|| false, &mut |_| {});
+        let left = std::fs::read(&path).unwrap();
+        let _ = std::fs::remove_dir_all(&vol);
+        assert_eq!(report.map(|r| (r.found, r.removed)), Ok((0, 1)));
+        assert!(left.windows(12).any(|w| w == b"Bj\xc3\tAl\tCut\t1"), "{left:?}");
+    }
+
+    /// Rows moved aside earlier survive the next move, whatever bytes they hold.
+    #[test]
+    fn an_older_refused_log_is_added_to_not_replaced() {
+        let vol = tmp("refused-old");
+        let path = vol.join(".scrobbler.log");
+        std::fs::write(&path, LOG).unwrap();
+        std::fs::write(vol.join(REFUSED_LOG), b"# earlier\nSigur R\xf3s\n").unwrap();
+        let row = scrobblelog::parse(LOG).entries[0].clone();
+        rewrite(&path, &[], &[(row, "too old".into())], &mut ScrobbleReport::default(), &mut |_| {}).unwrap();
+        let moved = std::fs::read(vol.join(REFUSED_LOG)).unwrap();
+        let _ = std::fs::remove_dir_all(&vol);
+        assert!(moved.starts_with(b"# earlier\nSigur R\xf3s\n# too old\n"), "{moved:?}");
     }
 }

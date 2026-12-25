@@ -21,7 +21,7 @@ pub struct Auto {
 pub fn read(data: &Path) -> Auto {
     let on = watch::load(data).is_some();
     let status = if !on {
-        "Copies new music when the player is plugged in, or answers over Wi-Fi. Never removes any.".into()
+        "New music over USB (Wi-Fi needs a later Cinder). Removes nothing.".into()
     } else if !watch::running(data) {
         "Not running. It starts when you sign in, or untick and tick this.".into()
     } else {
@@ -40,6 +40,7 @@ pub fn run(s: &Settings, start: &dyn Fn() -> Result<(), String>) -> Result<Strin
             cache: data.clone(),
             drives: &watch::local_drives,
             shares: &sync::player_shares,
+            network: &watch::over_network,
         };
         watch::forget(&env);
         return Ok("Syncing by itself is off.".into());
@@ -59,7 +60,11 @@ pub fn job(s: &Settings) -> Result<String, String> {
         use std::process::{Command, Stdio};
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let quiet = |c: &mut Command| c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
-        quiet(Command::new(exe).arg("watch")).map(drop).map_err(|e| format!("the background sync did not start: {e}"))
+        quiet(Command::new(exe).arg("watch")).map_err(|e| format!("the background sync did not start: {e}"))?;
+        // It takes its lock a moment after it starts. Asked before that, the line under the box says
+        // "Not running". No polling: asking takes the lock, and the new one would find it taken.
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        Ok(())
     })?;
     autostart::set(s.auto_on)?;
     Ok(done)

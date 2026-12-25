@@ -290,7 +290,7 @@ impl Client {
                 attempt += 1;
                 continue;
             }
-            let Some(root) = xml::parse(&response.body) else {
+            let Some(root) = answer(&response.body) else {
                 if attempt < RETRIES {
                     back_off(attempt);
                     attempt += 1;
@@ -463,9 +463,11 @@ impl Client {
             // Without one result per play there is no way to know WHICH were taken, and removing
             // the wrong rows loses plays for good. Keep them all and say so.
             return Err(Error::Transport(format!(
-                "Last.fm returned {} results for {} plays — none removed",
+                "Last.fm returned {} result{} for {} play{} — none removed",
                 nodes.len(),
-                entries.len()
+                crate::plural(nodes.len()),
+                entries.len(),
+                crate::plural(entries.len())
             )));
         }
         let mut rejected = Vec::new();
@@ -495,6 +497,12 @@ pub fn auth_url(api_key: &str, token: &str) -> String {
         crate::http::percent_encode(api_key),
         crate::http::percent_encode(token)
     )
+}
+
+/// Last.fm's reply, if all of it arrived. A cut-off one still says `status="ok"`, and the parser
+/// gives what was open: loved tracks missing from it would be taken off the player.
+fn answer(body: &str) -> Option<Node> {
+    xml::parse(body).filter(|_| body.trim_end().ends_with("</lfm>"))
 }
 
 fn back_off(attempt: u32) {
@@ -571,5 +579,15 @@ mod tests {
         assert!(!creds.is_ready(), "no session key yet");
         creds.session_key = "sess".into();
         assert!(creds.is_ready());
+    }
+
+    /// A reply cut off part way still says `status="ok"`; read as whole, the loved tracks it
+    /// lost would be taken off the player.
+    #[test]
+    fn a_reply_cut_off_part_way_is_not_an_answer() {
+        let whole =
+            "<lfm status=\"ok\"><lovedtracks totalPages=\"1\"><track><name>A</name></track></lovedtracks></lfm>\n";
+        assert!(super::answer(whole).is_some());
+        assert!(super::answer(&whole[..whole.find("</lovedtracks>").unwrap()]).is_none());
     }
 }

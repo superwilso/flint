@@ -3,6 +3,7 @@
 //! makes. (The copying over Wi-Fi is the system's: Flint writes into the share's folder.)
 
 use super::*;
+use std::io::Read;
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
@@ -70,7 +71,13 @@ impl Rig {
     fn env<R>(&self, f: impl FnOnce(&Env) -> R) -> R {
         let drives = || self.drives.lock().unwrap().clone();
         let shares = |_: &str| Ok(self.shares.lock().unwrap().clone());
-        f(&Env { data: self.data(), cache: self.dir.join("cache"), drives: &drives, shares: &shares })
+        f(&Env {
+            data: self.data(),
+            cache: self.dir.join("cache"),
+            drives: &drives,
+            shares: &shares,
+            network: &|_| false,
+        })
     }
 
     /// What the window's Copy does, removals and all.
@@ -253,7 +260,7 @@ fn nothing_is_removed_put_back_or_written_over_by_itself() {
     assert_eq!(fs::read(rig.player().join("Theirs/01.flac")).unwrap(), b"put there by hand");
     assert!(fs::read(rig.player().join("Edited/01.flac")).unwrap().ends_with(b"retagged"));
     assert!(
-        r.message.contains("1 removals wait") && r.message.contains("2 files changed on the player"),
+        r.message.contains("1 removal waits") && r.message.contains("2 files changed on the player"),
         "{}",
         r.message
     );
@@ -277,7 +284,7 @@ fn a_playlist_is_updated_unless_it_would_lose_a_line() {
 
     fs::write(lists.join("mix.m3u8"), "../lib/A/02.flac\n").unwrap();
     let r = rig.pass_with(&p, &choice);
-    assert!(r.message.contains("1 playlists that would lose tracks"), "{}", r.message);
+    assert!(r.message.contains("1 playlist that would lose tracks"), "{}", r.message);
     assert_eq!(fs::read_to_string(rig.player().join("mix.m3u8")).unwrap(), "A/01.flac\nA/02.flac\n");
 }
 
@@ -311,6 +318,7 @@ fn a_pulled_cable_stops_at_once_and_the_next_pass_finishes() {
         })
     });
     assert_eq!(r.state, State::Later, "{}", r.message);
+    assert!(r.message.contains("disconnected"), "{}", r.message);
     assert!(!rig.player().exists(), "something was written where the drive had been");
     assert!(away.join("New/01.flac").is_file() && !away.join("New/02.flac").exists());
 
@@ -434,6 +442,8 @@ struct Share {
     locked: bool,
     /// Not a player: a web server with no WebDAV.
     plain: bool,
+    /// What `.cinder-status` answers; `None` is a Cinder that has no such thing (404).
+    status: Option<String>,
     asked: Vec<String>,
 }
 
@@ -441,7 +451,8 @@ struct Share {
 fn serve() -> (String, Arc<Mutex<Share>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let host = listener.local_addr().unwrap().to_string();
-    let share = Arc::new(Mutex::new(Share { code: "abcd2345".into(), ..Share::default() }));
+    let charging = Some(r#"{"charging":true,"usb":false}"#.into());
+    let share = Arc::new(Mutex::new(Share { code: "abcd2345".into(), status: charging, ..Share::default() }));
     let state = share.clone();
     std::thread::spawn(move || {
         for c in listener.incoming() {
@@ -457,6 +468,14 @@ fn serve() -> (String, Arc<Mutex<Share>>) {
             let line = String::from_utf8_lossy(&head).lines().next().unwrap_or("").to_string();
             let mut s = state.lock().unwrap();
             s.asked.push(line.clone());
+            if line.starts_with(&format!("GET /{}/.cinder-status ", s.code)) {
+                let answer = match &s.status {
+                    Some(body) => format!("200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len()),
+                    None => "404 Not Found\r\nContent-Length: 0\r\n\r\n".into(),
+                };
+                let _ = c.write_all(format!("HTTP/1.1 {answer}").as_bytes());
+                continue;
+            }
             let status = if line.starts_with("OPTIONS") {
                 if s.plain {
                     "200 OK"
@@ -509,7 +528,7 @@ fn over_wifi_the_share_is_asked_first_and_the_code_stays_private() {
     try_pass(State::Held, "refuses the code");
     share.lock().unwrap().code = "abcd2345".into();
     assert!(!shared.join("New/01.flac").exists());
-    try_pass(State::Done, "copied 1 files");
+    try_pass(State::Done, "copied 1 file (");
     assert!(shared.join("New/01.flac").is_file());
 
     // A web server that is not a player is not sent the code.
@@ -555,9 +574,124 @@ fn over_wifi_a_player_set_up_with_its_card_is_asked_for_both_shares() {
         let both = [drive2.clone(), card2.clone()];
         Ok(both[..1 + usize::from(a.ends_with("(-sd)"))].to_vec())
     };
-    let env = Env { data: rig.data(), cache: rig.dir.join("cache"), drives: &drives, shares: &shares };
+    let env =
+        Env { data: rig.data(), cache: rig.dir.join("cache"), drives: &drives, shares: &shares, network: &|_| false };
     let r = pass(&env, &p, &rig.choice(), &mut |_| {});
     assert_eq!(r.state, State::Done, "{}", r.message);
+}
+
+/// A player with one new album, off the cable and answering over Wi-Fi.
+fn over_the_air(rig: &Rig) -> (Pairing, PathBuf, Arc<Mutex<Share>>) {
+    let (address, share) = serve();
+    let p = Pairing { wifi: Some(address), ..rig.ready() };
+    for n in 1..=3 {
+        rig.song(&format!("New/{n:02}.flac"), n + 1);
+    }
+    let shared = rig.dir.join("shared");
+    fs::rename(rig.player(), &shared).unwrap();
+    *rig.shares.lock().unwrap() = vec![shared.clone()];
+    (p, shared, share)
+}
+
+fn times_asked(share: &Mutex<Share>) -> usize {
+    share.lock().unwrap().asked.len()
+}
+
+#[test]
+fn over_wifi_a_player_that_cannot_say_it_charges_is_not_copied_to_or_asked_again() {
+    let rig = Rig::new("silent");
+    let (p, shared, share) = over_the_air(&rig);
+    share.lock().unwrap().status = None;
+    let before = snapshot(&shared);
+    let mut w = Watcher::new(&rig.data());
+    let step = |w: &mut Watcher, now| rig.env(|env| w.step(env, &p, &rig.choice(), now, &mut |_| {}));
+
+    let r = step(&mut w, 0).unwrap();
+    assert_eq!(r.state, State::Unsaid, "{}", r.message);
+    assert!(r.message.contains("use USB"), "{}", r.message);
+    assert_eq!(snapshot(&shared), before);
+    let asked = times_asked(&share);
+    for now in (5..7200).step_by(5) {
+        assert_eq!(step(&mut w, now), None);
+    }
+    assert_eq!(times_asked(&share), asked, "a player that cannot say was polled");
+
+    // Something new: asked once more, and still nothing.
+    rig.song("Newer/01.flac", 9);
+    let looks: Vec<State> = (7200..8000).step_by(5).filter_map(|now| step(&mut w, now)).map(|r| r.state).collect();
+    assert_eq!(looks, [State::Unsaid]);
+    assert_eq!(snapshot(&shared), before);
+
+    // On the cable it is copied to, charging or not.
+    fs::rename(&shared, rig.player()).unwrap();
+    let r = step(&mut w, 8000).unwrap();
+    assert_eq!(r.state, State::Done, "{}", r.message);
+    assert!(rig.on_player("New/01.flac"));
+}
+
+#[test]
+fn over_wifi_on_battery_it_waits_and_asks_seldom() {
+    let rig = Rig::new("battery");
+    let (p, shared, share) = over_the_air(&rig);
+    share.lock().unwrap().status = Some(r#"{"charging":false}"#.into());
+    let before = snapshot(&shared);
+    let mut w = Watcher::new(&rig.data());
+    let step = |w: &mut Watcher, now| rig.env(|env| w.step(env, &p, &rig.choice(), now, &mut |_| {}));
+
+    assert_eq!(step(&mut w, 0).unwrap().state, State::Battery);
+    assert_eq!(snapshot(&shared), before);
+    let asked = times_asked(&share);
+    // Longer than the player's ten minutes of Wi-Fi idle-off, so asking cannot hold it on.
+    for now in (5..15 * 60).step_by(5) {
+        assert_eq!(step(&mut w, now), None);
+    }
+    assert_eq!(times_asked(&share), asked);
+
+    share.lock().unwrap().status = Some(r#"{"charging":true}"#.into());
+    let r = step(&mut w, 15 * 60).unwrap();
+    assert_eq!(r.state, State::Done, "{}", r.message);
+    assert!(shared.join("New/03.flac").is_file());
+}
+
+#[test]
+fn over_wifi_a_copy_stops_when_the_player_leaves_the_charger() {
+    let rig = Rig::new("unplugged-charger");
+    let (p, shared, share) = over_the_air(&rig);
+    let r = rig.env(|env| {
+        pass(env, &p, &rig.choice(), &mut |line| {
+            if line.ends_with("New/01.flac") {
+                share.lock().unwrap().status = Some(r#"{"charging":false}"#.into());
+            }
+        })
+    });
+    assert_eq!(r.state, State::Later, "{}", r.message);
+    assert!(shared.join("New/01.flac").is_file() && !shared.join("New/02.flac").exists());
+}
+
+/// A share the owner mounted (davfs2, Finder, a mapped drive letter) is not a cable.
+#[test]
+fn a_mounted_share_is_copied_to_only_while_the_player_charges() {
+    let rig = Rig::new("mounted");
+    let (address, share) = serve();
+    let p = rig.ready();
+    rig.song("New/01.flac", 2);
+    let network = |v: &Path| v == rig.player();
+    let drives = Vec::new;
+    // Linux and macOS cannot open the address themselves.
+    let shares = |_: &str| Err("connect to the player's share first".to_string());
+    let env =
+        Env { data: rig.data(), cache: rig.dir.join("cache"), drives: &drives, shares: &shares, network: &network };
+    let run = |p: &Pairing| pass(&env, p, &rig.choice(), &mut |_| {});
+
+    assert_eq!(run(&p).message, "the player is not connected");
+    let p = Pairing { wifi: Some(address), ..p };
+    share.lock().unwrap().status = None;
+    assert_eq!(run(&p).state, State::Unsaid);
+    assert!(!rig.on_player("New/01.flac"));
+    share.lock().unwrap().status = Some(r#"{"charging":true}"#.into());
+    let r = run(&p);
+    assert_eq!(r.state, State::Done, "{}", r.message);
+    assert!(rig.on_player("New/01.flac"));
 }
 
 // ── Staying running ──────────────────────────────────────────────────────────────────────────────
@@ -602,7 +736,8 @@ fn the_player_is_only_looked_for_when_there_is_something_to_send() {
         Vec::new()
     };
     let shares = |_: &str| Ok(Vec::new());
-    let env = Env { data: rig.data(), cache: rig.dir.join("cache"), drives: &drives, shares: &shares };
+    let env =
+        Env { data: rig.data(), cache: rig.dir.join("cache"), drives: &drives, shares: &shares, network: &|_| false };
     let mut w = Watcher::new(&rig.data());
     let step = |w: &mut Watcher, now| w.step(&env, &p, &rig.choice(), now, &mut |_| {});
 
@@ -622,7 +757,7 @@ fn the_player_is_only_looked_for_when_there_is_something_to_send() {
     assert_eq!(step(&mut w, 900), None, "it may still be being written");
     assert!(!rig.on_player("New/01.flac"));
     let r = step(&mut w, 960).unwrap();
-    assert!(r.message.starts_with("copied 1 files"), "{}", r.message);
+    assert!(r.message.starts_with("copied 1 file ("), "{}", r.message);
 
     // A copy by hand: looked at again.
     assert_eq!(step(&mut w, 965), None);

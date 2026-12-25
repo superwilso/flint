@@ -107,6 +107,11 @@ pub enum Taken {
 /// already holds them. Written to a hidden folder first and renamed, so a copy that is there is
 /// whole. Keeps the newest [`KEEP`].
 pub fn take(drive: &Path, data: &Path, stamp: &str) -> io::Result<Taken> {
+    take_sparing(drive, data, stamp, None)
+}
+
+/// [`take`], never rotating out the copy called `spare`: the one a restore is reading.
+fn take_sparing(drive: &Path, data: &Path, stamp: &str, spare: Option<&str>) -> io::Result<Taken> {
     let files = files_on(drive);
     if files.is_empty() {
         return Ok(Taken::Nothing);
@@ -134,7 +139,7 @@ pub fn take(drive: &Path, data: &Path, stamp: &str) -> io::Result<Taken> {
     }
     fs::rename(&tmp, root.join(&name))?;
     let all = list(data);
-    for old in &all[..all.len().saturating_sub(KEEP)] {
+    for old in all[..all.len().saturating_sub(KEEP)].iter().filter(|old| Some(old.as_str()) != spare) {
         let _ = fs::remove_dir_all(root.join(old));
     }
     Ok(Taken::New { name, files: files.len(), bytes })
@@ -148,12 +153,19 @@ pub fn restore(data: &Path, name: &str, drive: &Path, stamp: &str) -> io::Result
     if name.starts_with('.') || !from.is_dir() {
         return Err(io::Error::new(io::ErrorKind::NotFound, format!("no backup called {name}")));
     }
-    let before = take(drive, data, stamp)?;
+    let before = take_sparing(drive, data, stamp, Some(name))?;
     let files = files_on(&from);
     for rel in &files {
         let to = path_of(drive, rel);
         fs::create_dir_all(to.parent().unwrap_or(drive))?;
-        fs::copy(path_of(&from, rel), &to)?;
+        // Through a temporary name: a full drive or a pulled cable leaves the player's file whole.
+        let leaf = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let tmp = to.with_file_name(format!(".{leaf}.flint-partial"));
+        let put = fs::copy(path_of(&from, rel), &tmp).and_then(|_| fs::rename(&tmp, &to));
+        if let Err(e) = put {
+            let _ = fs::remove_file(&tmp);
+            return Err(e);
+        }
     }
     Ok((before, files.len()))
 }
@@ -305,5 +317,36 @@ mod tests {
         let s = stamp_now();
         assert_eq!(s.len(), "2026-10-23 183005".len());
         assert_eq!(&s[4..5], "-");
+    }
+
+    /// Restoring takes a copy first, which rotated the oldest copy out: the very one being put back.
+    #[test]
+    fn restoring_the_oldest_copy_of_a_full_shelf_still_restores_it() {
+        let player = Dir::new("oldest-player");
+        let data = Dir::new("oldest-data");
+        for i in 0..KEEP {
+            put(&player.0, "cinder_liked.conf", &i.to_string());
+            take(&player.0, &data.0, &format!("2026-10-23 1{i:05}")).unwrap();
+        }
+        put(&player.0, "cinder_liked.conf", "changed since");
+        let (_, n) = restore(&data.0, "2026-10-23 100000", &player.0, "2026-10-24 100000").unwrap();
+        assert_eq!(n, 1);
+        assert_eq!(fs::read_to_string(player.0.join("cinder_liked.conf")).unwrap(), "0");
+    }
+
+    /// Written in place, a pulled cable or a full drive leaves half a file where the player's was.
+    /// A second name for the player's file shows whether it was written into or replaced.
+    #[test]
+    fn a_restore_replaces_a_file_and_never_writes_into_it() {
+        let player = Dir::new("atomic-player");
+        let data = Dir::new("atomic-data");
+        put(&player.0, "cinder_liked.conf", "from the backup");
+        take(&player.0, &data.0, "2026-10-23 100000").unwrap();
+        put(&player.0, "cinder_liked.conf", "on the player now");
+        let witness = player.0.join("witness");
+        fs::hard_link(player.0.join("cinder_liked.conf"), &witness).unwrap();
+        restore(&data.0, "2026-10-23 100000", &player.0, "2026-10-23 110000").unwrap();
+        assert_eq!(fs::read_to_string(&witness).unwrap(), "on the player now");
+        assert_eq!(fs::read_to_string(player.0.join("cinder_liked.conf")).unwrap(), "from the backup");
     }
 }

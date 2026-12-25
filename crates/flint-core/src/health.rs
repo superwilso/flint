@@ -153,10 +153,10 @@ pub fn lines(h: &Health) -> Vec<String> {
         out.push(if w1 { "Firmware: Walkman One" } else { "Firmware: Sony's" }.into());
     }
     if let Some((i, s)) = h.tracks {
-        out.push(format!("Library: {i} tracks on the player, {s} on the card"));
+        out.push(format!("Library: {i} track{} on the player, {s} on the card", crate::plural(i)));
     }
     if let Some(n) = h.undecodable.filter(|n| *n > 0) {
-        out.push(format!("{n} FLAC(s) wider than 24 bits: the player cannot play them"));
+        out.push(format!("{n} FLAC{} wider than 24 bits: the player cannot play them", crate::plural(n)));
     }
     if let Some(kb) = h.data_free_kb {
         let warn = if kb < 16 * 1024 { ", low" } else { "" };

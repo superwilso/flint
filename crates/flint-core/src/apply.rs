@@ -162,6 +162,36 @@ fn copy_from(src: &Path, dst: &Path, payload: Option<&[u8]>) -> io::Result<(u64,
     }
 }
 
+/// A copy's folders take the library's capitals. exFAT and FAT find `Album` when asked for `album`
+/// and keep the old name, so every later scan read another path and copied the album again. On a
+/// case-sensitive disk the wanted name is not found, and nothing is renamed.
+fn match_capitals(root: &Path, rel: &str, seen: &mut std::collections::HashSet<PathBuf>) {
+    let Some((dirs, _)) = rel.rsplit_once('/') else { return };
+    let mut at = root.to_path_buf();
+    for want in dirs.split('/') {
+        let next = at.join(want);
+        if seen.insert(next.clone()) && next.is_dir() {
+            let Ok(entries) = fs::read_dir(&at) else { return };
+            let names: Vec<_> = entries.flatten().map(|e| e.file_name()).collect();
+            let lower = want.to_lowercase();
+            let old = names.iter().find(|n| n.to_string_lossy().to_lowercase() == lower);
+            if let Some(old) = old.filter(|_| !names.iter().any(|n| n == want)) {
+                let old = at.join(old);
+                if cfg!(target_os = "linux") {
+                    // Linux does nothing for a rename that changes only the case: go by a third name.
+                    let via = at.join(format!(".{want}.flint-case"));
+                    if fs::rename(&old, &via).is_ok() && fs::rename(&via, &next).is_err() {
+                        let _ = fs::rename(&via, &old);
+                    }
+                } else {
+                    let _ = fs::rename(&old, &next);
+                }
+            }
+        }
+        at = next;
+    }
+}
+
 /// Remove the directories a swept file leaves behind, up to (but not including) the volume root.
 fn prune_empty(root: &Path, from: &Path) {
     let mut dir = from.parent().map(Path::to_path_buf);
@@ -237,6 +267,14 @@ pub fn apply(
     if !dry_run {
         for (v, rel, record) in &plan.kept {
             manifests.get_mut(*v).map(|m| m.records.insert(rel.clone(), record.clone()));
+        }
+    }
+
+    // After the sweep, so a folder it emptied is already gone.
+    if !dry_run {
+        let mut seen = std::collections::HashSet::new();
+        for c in &plan.copies {
+            match_capitals(&volumes[c.volume].root, &c.rel, &mut seen);
         }
     }
 
@@ -623,6 +661,36 @@ mod tests {
         fs::create_dir_all(d.join("dst.flac/inside")).unwrap();
         assert!(copy_plain(&d.join("src.flac"), &d.join("dst.flac")).is_err());
         assert!(!d.join(".dst.flac.flint-partial").exists(), "the temporary file was left behind");
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// exFAT and FAT find `The Album` when asked for `the album` and keep the old capitals, so a
+    /// folder kept alive by its cover art was read back under the old name and copied again on
+    /// every sync. Says nothing on a case-sensitive disk; CI's Windows job is where it bites.
+    #[test]
+    fn a_folder_renamed_only_in_its_capitals_takes_the_new_name() {
+        let d = tmpdir("capitals");
+        let (lib, card) = (d.join("lib"), d.join("card"));
+        fs::create_dir_all(lib.join("the album")).unwrap();
+        fs::create_dir_all(card.join("The Album")).unwrap();
+        fs::write(lib.join("the album/1.mp3"), b"song").unwrap();
+        fs::write(card.join("The Album/cover.jpg"), b"art").unwrap();
+        let copy = Copy {
+            rel: "the album/1.mp3".into(),
+            volume: 0,
+            source_size: 4,
+            source_mtime: 0,
+            tag: String::new(),
+            extra_bytes: 4,
+        };
+        let plan = Plan { copies: vec![copy], ..Plan::default() };
+        let volumes = [Volume { name: "card".into(), root: card.clone(), budget_bytes: 1000 }];
+        let mut manifests = [Manifest::default()];
+        apply(&plan, &lib, &volumes, &mut manifests, |_| None, false, || false, |_| {}).unwrap();
+        let names: Vec<String> =
+            fs::read_dir(&card).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        assert!(names.iter().any(|n| n == "the album"), "{names:?}");
+        assert_eq!(fs::read(card.join("the album/1.mp3")).unwrap(), b"song");
         fs::remove_dir_all(&d).unwrap();
     }
 }

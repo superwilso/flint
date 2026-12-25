@@ -267,8 +267,14 @@ impl State {
         crate::cache::default_dir().join("likes-state.tsv")
     }
 
-    pub fn load(path: &Path) -> State {
-        std::fs::read_to_string(path).map(|body| State::parse(&body)).unwrap_or_default()
+    /// A missing file is the first run; one that cannot be read is an error, since the run would
+    /// save over it.
+    pub fn load(path: &Path) -> std::io::Result<State> {
+        match std::fs::read_to_string(path) {
+            Ok(body) => Ok(State::parse(&body)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(State::default()),
+            Err(e) => Err(e),
+        }
     }
 
     /// A flat, line-based format on purpose: this is the only record of a hand-curated list, and a
@@ -488,8 +494,9 @@ pub fn plan(state: &State, device: &Source, lastfm: &Source, opts: &Options) -> 
     }
     if !conflicted.is_empty() {
         out.notes.push(format!(
-            "{} track(s) changed on both sides — {}",
+            "{} track{} changed on both sides — {}",
             conflicted.len(),
+            crate::plural(conflicted.len()),
             match conflict {
                 Conflict::KeepLiked => "kept liked",
                 Conflict::KeepRemoved => "removed",
@@ -594,13 +601,16 @@ impl Volume {
     }
 }
 
-/// Read `cinder_loved.tsv`. A missing file is an empty list, not an error — a player with no likes
-/// yet and a player that was never plugged in must not look the same, and that is what
-/// [`Volume::present`] is for.
-pub fn read_loved(volume: &Volume) -> Vec<Track> {
-    let mut out = Vec::new();
+/// Read `cinder_loved.tsv`. `None`: the volume has no such file, which proves nothing about what
+/// is liked. A file that is there but cannot be read is an error, never an empty list.
+pub fn read_loved(volume: &Volume) -> std::io::Result<Option<Vec<Track>>> {
     for candidate in [volume.loved_path(), volume.music_dir().join(LOVED_TSV)] {
-        let Ok(body) = std::fs::read_to_string(&candidate) else { continue };
+        let body = match std::fs::read_to_string(&candidate) {
+            Ok(body) => body,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e),
+        };
+        let mut out = Vec::new();
         for line in body.lines() {
             let line = line.trim_start_matches('\u{feff}');
             if line.starts_with('#') || line.trim().is_empty() {
@@ -612,9 +622,9 @@ pub fn read_loved(volume: &Volume) -> Vec<Track> {
                 out.push(track);
             }
         }
-        break;
+        return Ok(Some(out));
     }
-    out
+    Ok(None)
 }
 
 /// Write the whole liked list for Cinder to merge — the full list, never a delta. The device is
@@ -913,7 +923,7 @@ mod tests {
         assert!(body.contains("Bonobo\tKerala"));
         // The export Cinder writes comes back as tracks.
         std::fs::write(volume.loved_path(), "# artist\ttitle\nBicep\tAtlas\n\nBonobo\tKerala\n").unwrap();
-        let loved = read_loved(&volume);
+        let loved = read_loved(&volume).unwrap().unwrap();
         assert_eq!(loved.len(), 2);
         write_playlist(&volume, &["Bicep - Isles\\01 Atlas.flac".to_string()]).unwrap();
         let playlist = std::fs::read_to_string(volume.playlist_path()).unwrap();

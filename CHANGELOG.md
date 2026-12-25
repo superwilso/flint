@@ -22,17 +22,40 @@
 ### Syncing by itself
 
 - **`flint watch`** copies new and changed music to a player you set up (`flint watch setup`) when
-  its drive appears, or on Windows when its Wi-Fi share answers. It only adds: removals, a first
+  its drive appears. Over Wi-Fi it copies only while the player says it is charging, which needs a
+  later Cinder: for now, syncing by itself means USB. It only adds: removals, a first
   copy, a very large change and a half-missing music folder wait for **Copy**. An interrupted copy
   is finished next time. `status`, `stop`, `forget`, `--once`, and `autostart` for Windows. In the
-  window it is one switch, **Settings ▸ Sync by itself**. *Tested against a stand-in player, not
-  yet on a Walkman or on Windows.*
+  window it is one switch, **Settings ▸ Sync by itself**. *Tried on Windows with a stand-in player,
+  not yet with a Walkman.*
 - **One copy at a time.** A second Flint (window or command) asked to copy to the same drive now
   says so instead of copying beside the first.
 - **`flint lint` reports more**: folders with no cover, the same song filed twice, playlist lines
   naming no file, and tracks with no lyrics. Report only.
 - **Planning a copy is much faster with MP3s** that were never analysed: they are no longer read
   whole, twice, every time. 1000 made-up tracks: 9.6 s before, under 0.1 s now.
+
+### Fixes
+
+- **Likes are never removed because the player's list could not be read.** A damaged or missing
+  `cinder_loved.tsv` (a reset player, or only the card connected) counted as "nothing liked", which
+  unloved every track on Last.fm. The same for a cut-off reply from Last.fm and for Flint's own
+  record of the last run. *Covered by tests.*
+- **Restoring the oldest backup works.** The safety copy made first deleted it. Files are now
+  replaced whole, so a pulled cable cannot leave half of one. *Covered by tests.*
+- **Flint keeps its record of what it copied** when that file is damaged: one bad line costs one song,
+  and a file it cannot read stops the copy instead of being replaced. *Covered by tests.*
+- **Plays are not lost while sending.** A play the player adds meanwhile stays in its log, one damaged
+  row no longer stops the rest, and the list of refused plays is added to, not replaced. *Covered by
+  tests.*
+- **Playlists:** one saved with a byte order mark keeps its first song on the player, and taking one back
+  keeps a `.bak` of the PC's copy whatever its encoding. *Covered by tests.*
+- **An album folder renamed only in its capitals** is copied once, not on every sync. *Covered by a
+  test on Windows.*
+- **A drive given as its `MUSIC` folder** now works for plays, likes, themes and palettes. They
+  are read from and written to the drive itself, not the `MUSIC` folder.
+- **The library check says how many files it could not read**, instead of leaving them out.
+- **The window** no longer leaves a blank strip when it first opens, or cuts headings short.
 
 ### Offline listening pilot
 

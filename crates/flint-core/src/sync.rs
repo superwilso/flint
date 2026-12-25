@@ -153,11 +153,22 @@ impl Manifest {
         volume_root.join(MANIFEST_NAME)
     }
 
-    /// Read a volume's manifest. A missing or unreadable one is an empty manifest: every file then
-    /// looks new, which costs a recopy but never loses music.
+    /// [`Manifest::read`], with an unreadable one taken as empty. Only for asking about a volume:
+    /// a plan uses `read`, because what it saves replaces the file.
     pub fn load(volume_root: &Path) -> Manifest {
+        Manifest::read(volume_root).unwrap_or_default()
+    }
+
+    /// Read a volume's manifest. A missing one is empty; one that is there but cannot be read is
+    /// an error. A damaged line costs that record only.
+    pub fn read(volume_root: &Path) -> io::Result<Manifest> {
         let mut m = Manifest::default();
-        let Ok(text) = fs::read_to_string(Manifest::path(volume_root)) else { return m };
+        let bytes = match fs::read(Manifest::path(volume_root)) {
+            Ok(b) => b,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(m),
+            Err(e) => return Err(e),
+        };
+        let text = String::from_utf8_lossy(&bytes);
         for line in text.lines().skip(1) {
             let f: Vec<&str> = line.splitn(5, '\t').collect();
             if f.len() != 5 {
@@ -168,7 +179,7 @@ impl Manifest {
             };
             m.records.insert(f[0].to_string(), Record { source_size, source_mtime, copy_size, tag: f[4].to_string() });
         }
-        m
+        Ok(m)
     }
 
     pub fn save(&self, volume_root: &Path) -> io::Result<()> {
@@ -738,7 +749,9 @@ pub(crate) fn playlist_lines(path: &Path) -> io::Result<Vec<String>> {
         mbp_tracks(&bytes)
     } else {
         let text = String::from_utf8(bytes).unwrap_or_else(|e| cp1252(e.as_bytes()));
-        text.lines()
+        // A byte order mark is not part of the first line's path.
+        text.trim_start_matches('\u{feff}')
+            .lines()
             .map(|l| l.trim().trim_matches('"').to_string())
             .filter(|l| !l.is_empty() && !l.starts_with('#'))
             .collect()
@@ -758,7 +771,8 @@ pub(crate) fn playlist_lines(path: &Path) -> io::Result<Vec<String>> {
 // ponytail: a drive with no MUSIC folder yet is synced at its root. The player makes the folder
 // on any card it mounts; create it here if a card straight from the PC turns out to be common.
 pub fn sync_root(volume: &Path) -> PathBuf {
-    if !Manifest::load(volume).records.is_empty() {
+    // An unreadable manifest stays where it is looked for, so the plan stops on it.
+    if !Manifest::read(volume).is_ok_and(|m| m.records.is_empty()) {
         return volume.to_path_buf();
     }
     ["MUSIC", "Music"].iter().map(|name| volume.join(name)).find(|p| p.is_dir()).unwrap_or_else(|| volume.to_path_buf())
@@ -901,7 +915,7 @@ pub fn prepare(
     for (index, root) in req.volumes.iter().enumerate() {
         let root = &sync_root(root);
         let scan = scan_volume(root).map_err(|e| format!("{}: {e}", root.display()))?;
-        let manifest = Manifest::load(root);
+        let manifest = Manifest::read(root).map_err(|e| format!("{}: {e}", Manifest::path(root).display()))?;
         // Only what Flint owns is room it may reuse: a file it did not write stays unless ticked,
         // and one ticked now frees its space for the next sync, not this one.
         let held: u64 = scan
@@ -1596,6 +1610,58 @@ mod tests {
         crate::apply::apply(&plan, &lib, &volumes, &mut manifests, |_| None, false, || false, |_| {}).unwrap();
         let again = prepare(&req, &mut cache, &mut |_| {}).unwrap();
         assert!(again.is_empty(), "kept {:?}, copies {:?}", again.plan.kept, again.plan.copies);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// Notepad and many players write a byte order mark; it became part of the first line, and
+    /// the first song left the playlist.
+    #[test]
+    fn a_playlist_with_a_byte_order_mark_keeps_its_first_song() {
+        let d = std::env::temp_dir().join(format!("flint-bom-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("lib/A")).unwrap();
+        fs::create_dir_all(d.join("lists")).unwrap();
+        fs::write(d.join("lib/A/1.flac"), b"x").unwrap();
+        fs::write(d.join("lib/A/2.flac"), b"x").unwrap();
+        fs::write(d.join("lists/mix.m3u8"), "\u{feff}A/1.flac\r\nA/2.flac\r\n").unwrap();
+        let lists = read_playlists(&d.join("lists"), &d.join("lib")).unwrap();
+        assert_eq!(lists["mix.m3u8"], ["A/1.flac", "A/2.flac"]);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// A manifest that is there but cannot be read is not an empty one: the copy would be saved
+    /// over it, and Flint would forget what it put on the player.
+    #[test]
+    fn a_manifest_that_cannot_be_read_stops_the_plan() {
+        let d = std::env::temp_dir().join(format!("flint-badmanifest-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("lib/A")).unwrap();
+        // A folder in the manifest's place: there, and unreadable as a file on every system.
+        fs::create_dir_all(d.join("card").join(MANIFEST_NAME)).unwrap();
+        fs::write(d.join("lib/A/1.mp3"), b"x").unwrap();
+        let mut cache = crate::cache::Cache::open(&d.join("cache")).unwrap();
+        let request = Request {
+            library: &d.join("lib"),
+            volumes: &[d.join("card")],
+            budget_gb: &[Some(1.0)],
+            playlists: None,
+            sensme: false,
+            extras: false,
+            shared: &[],
+        };
+        let got = prepare(&request, &mut cache, &mut |_| {});
+        let _ = fs::remove_dir_all(&d);
+        assert!(got.is_err_and(|e| e.contains(MANIFEST_NAME)));
+    }
+
+    /// One damaged byte costs one record, not all of them.
+    #[test]
+    fn a_damaged_line_does_not_empty_the_manifest() {
+        let d = std::env::temp_dir().join(format!("flint-damaged-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        fs::write(Manifest::path(&d), b"# flint manifest\nA/1.flac\t1\t2\t3\t\n\xff\xfe\n").unwrap();
+        assert!(Manifest::load(&d).records.contains_key("A/1.flac"));
         let _ = fs::remove_dir_all(&d);
     }
 }

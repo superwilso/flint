@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use flint_core::{apply, cache, engine, library, lossless, musiccenter, space, sync};
+use flint_core::{apply, cache, engine, library, lossless, musiccenter, plural, space, sync};
 
 use crate::Job;
 
@@ -330,7 +330,7 @@ fn scrobble_job(s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(Update))
         })?;
     let (plays, unreadable) = plays_on(&s.volumes);
     emit(Update::Plays { plays, unreadable });
-    let mut word = format!("Sent {} play(s): {} accepted", report.found, report.accepted);
+    let mut word = format!("Sent {} play{}: {} accepted", report.found, plural(report.found), report.accepted);
     if report.ignored > 0 {
         word.push_str(&format!(", {} ignored", report.ignored));
     }
@@ -375,7 +375,7 @@ fn likes_job(s: &Settings, apply: bool, cancel: &AtomicBool, emit: &mut dyn FnMu
         emit(Update::Likes(Some(plan)));
         return Ok(match changes {
             0 => format!("Likes are in step: {liked} on both sides. Nothing to change."),
-            n => format!("{n} change(s) would keep likes in step. Nothing has been written yet."),
+            n => format!("{n} change{} would keep likes in step. Nothing has been written yet.", plural(n)),
         });
     }
     emit(Update::Likes(None));
@@ -394,7 +394,7 @@ fn likes_job(s: &Settings, apply: bool, cancel: &AtomicBool, emit: &mut dyn FnMu
 fn plays_on(roots: &[PathBuf]) -> (Vec<crate::PlayRow>, usize) {
     let (mut plays, mut unreadable) = (Vec::new(), 0);
     for root in roots {
-        if let Ok(body) = std::fs::read_to_string(root.join(".scrobbler.log")) {
+        if let Ok(body) = std::fs::read_to_string(flint_core::stats::drive_root(root).join(".scrobbler.log")) {
             let parsed = flint_core::scrobblelog::parse(&body);
             unreadable += parsed.unreadable.len();
             plays.extend(parsed.entries.iter().map(|e| crate::PlayRow {
@@ -722,7 +722,7 @@ fn sync_job(s: &Settings, write: bool, cancel: &AtomicBool, emit: &mut dyn FnMut
     let p = sync::prepare(&req, &mut analysis, &mut |n| match n {
         sync::Note::Library { files, bytes } => {
             emit(Update::Library(crate::LibraryFacts { files, bytes }));
-            emit(Update::Say(format!("{files} files, {}", space::human(bytes))));
+            emit(Update::Say(format!("{files} file{}, {}", plural(files), space::human(bytes))));
         }
         sync::Note::Adopted { tracks, saved } => emit(Update::Say(format!(
             "{tracks} already carried Sony's analysis — taken from the files{}",
@@ -732,13 +732,14 @@ fn sync_job(s: &Settings, write: bool, cancel: &AtomicBool, emit: &mut dyn FnMut
         sync::Note::Volume { index, root, on_device, files, budget } => {
             emit(Update::Volume(index, crate::VolumeFacts { on_device, budget, to_copy: 0, albums: 0 }));
             emit(Update::Log(format!(
-                "{} holds {} in {files} files, budget {}",
+                "{} holds {} in {files} file{}, budget {}",
                 root.display(),
                 space::human(on_device),
+                plural(files),
                 space::human(budget)
             )));
         }
-        sync::Note::Playlists(n) => emit(Update::Log(format!("{n} playlists"))),
+        sync::Note::Playlists(n) => emit(Update::Log(format!("{n} playlist{}", plural(n)))),
         sync::Note::Unlisted(d) => emit(Update::Log(format!("left alone, its names are too long to read here: {d}"))),
     })?;
     let key = p.key();
@@ -758,9 +759,10 @@ fn sync_job(s: &Settings, write: bool, cancel: &AtomicBool, emit: &mut dyn FnMut
     emit(Update::Foreign(foreign.clone()));
 
     emit(Update::Say(format!(
-        "{} to copy ({tagged} with SensMe), {} to remove, {pending_playlists} playlists{}",
+        "{} to copy ({tagged} with SensMe), {} to remove, {pending_playlists} playlist{}{}",
         plan.copies.len(),
         plan.stale_files.len() + plan.stale_playlists.len(),
+        plural(pending_playlists),
         if foreign.is_empty() {
             String::new()
         } else {
@@ -774,16 +776,20 @@ fn sync_job(s: &Settings, write: bool, cancel: &AtomicBool, emit: &mut dyn FnMut
             i,
             crate::VolumeFacts { on_device: on_device[i], budget: v.budget_bytes, to_copy, albums },
         ));
-        emit(Update::Log(format!("{}: {albums} albums, {} to copy", v.root.display(), space::human(to_copy))));
+        let what = format!("{albums} album{}, {} to copy", plural(albums), space::human(to_copy));
+        emit(Update::Log(format!("{}: {what}", v.root.display())));
     }
     if !plan.skipped.is_empty() {
-        emit(Update::Log(format!("no room for {} albums: {}", plan.skipped.len(), plan.skipped.join(", "))));
+        let n = plan.skipped.len();
+        emit(Update::Log(format!("no room for {n} album{}: {}", plural(n), plan.skipped.join(", "))));
     }
     if !plan.shared.is_empty() {
-        emit(Update::Log(format!("{} songs stored once, listed under a second album", plan.shared.len())));
+        let n = plan.shared.len();
+        emit(Update::Log(format!("{n} song{} stored once, listed under a second album", plural(n))));
     }
     if !plan.kept.is_empty() {
-        emit(Update::Log(format!("{} files already on the player, kept instead of copied again", plan.kept.len())));
+        let n = plan.kept.len();
+        emit(Update::Log(format!("{n} file{} already on the player, kept instead of copied again", plural(n))));
     }
 
     // With things Flint did not put there, the preview still ends in a plan: ticking one of them
@@ -832,8 +838,9 @@ fn sync_job(s: &Settings, write: bool, cancel: &AtomicBool, emit: &mut dyn FnMut
         emit(Update::Planned(key));
         emit(Update::Progress(Some(1.0)));
         return Ok(format!(
-            "Nothing has been written. {} files would be copied — press Copy to the player.",
-            plan.copies.len()
+            "Nothing has been written. {} file{} would be copied — press Copy to the player.",
+            plan.copies.len(),
+            plural(plan.copies.len())
         ));
     }
 
@@ -853,7 +860,7 @@ fn sync_job(s: &Settings, write: bool, cancel: &AtomicBool, emit: &mut dyn FnMut
             }
             apply::Event::Removed { rel, .. } => emit(Update::Log(format!("removed {rel}"))),
             apply::Event::Playlist { name, tracks, .. } => {
-                emit(Update::Log(format!("playlist {name} ({tracks} tracks)")))
+                emit(Update::Log(format!("playlist {name} ({tracks} track{})", plural(*tracks))))
             }
             apply::Event::Failed { what, error } => emit(Update::Log(format!("FAILED {what}: {error}"))),
         },
@@ -870,12 +877,14 @@ fn sync_job(s: &Settings, write: bool, cancel: &AtomicBool, emit: &mut dyn FnMut
 
     emit(Update::Progress(Some(1.0)));
     let mut done = format!(
-        "Copied {} files ({}), {} tagged, {} removed, {} playlists written.",
+        "Copied {} file{} ({}), {} tagged, {} removed, {} playlist{} written.",
         out.copied,
+        plural(out.copied),
         space::human(out.bytes),
         out.tagged,
         out.removed,
-        out.playlists
+        out.playlists,
+        plural(out.playlists)
     );
     if out.failed > 0 {
         done.push_str(&format!(" {} failed — see the log.", out.failed));
@@ -911,7 +920,8 @@ fn scan_job(s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(Update)) -> 
     let report = library::scan(&s.library, &mut c, engine.as_ref(), s.jobs, |ev| match ev {
         library::Event::Planned { total, cached, queued, adopted, .. } => {
             emit(Update::Say(format!(
-                "{total} tracks: {cached} already analysed, {adopted} taken from the files, {queued} to do"
+                "{total} track{}: {cached} already analysed, {adopted} taken from the files, {queued} to do",
+                plural(*total)
             )));
         }
         library::Event::Analysed { done, queued, path, bpm, .. } => {
@@ -935,8 +945,13 @@ fn scan_job(s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(Update)) -> 
     c.save().map_err(|e| e.to_string())?;
     emit(Update::Progress(Some(1.0)));
     Ok(format!(
-        "{} tracks: {} analysed now, {} taken from the files, {} already known, {} failed.",
-        report.total, report.analysed, report.adopted, report.cached, report.failed
+        "{} track{}: {} analysed now, {} taken from the files, {} already known, {} failed.",
+        report.total,
+        plural(report.total),
+        report.analysed,
+        report.adopted,
+        report.cached,
+        report.failed
     ))
 }
 
@@ -984,7 +999,8 @@ fn lyrics_job(s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(Update)) -
     if todo.is_empty() {
         return Ok("Every track already has lyrics to show as they are sung.".into());
     }
-    emit(Update::Log(format!("{} track(s) without synced lyrics; asking LRCLIB (lrclib.net)", todo.len())));
+    let n = todo.len();
+    emit(Update::Log(format!("{n} track{} without synced lyrics; asking LRCLIB (lrclib.net)", plural(n))));
     let (mut written, mut nothing, mut halt, mut asked) = (0, Vec::new(), None, 0);
     for t in &todo {
         if stopped(cancel) {
@@ -1037,7 +1053,8 @@ fn restore_job(s: &Settings, emit: &mut dyn FnMut(Update)) -> Result<String, Str
         Taken::Nothing => {}
     }
     emit(Update::Progress(Some(1.0)));
-    Ok(format!("Put back {n} file(s) from {name}. Restart the player to read them."))
+    let them = if n == 1 { "it" } else { "them" };
+    Ok(format!("Put back {n} file{} from {name}. Restart the player to read {them}.", plural(n)))
 }
 
 /// `flint stats <volume> --apply`: histories follow albums that moved between the drives, and
@@ -1051,10 +1068,14 @@ fn seed_stats_job(s: &Settings, emit: &mut dyn FnMut(Update)) -> Result<String, 
     let followed = stats::follow_player(&drives, true, &mut log)?;
     let report = stats::seed_player(&drives, true, &mut log)?;
     emit(Update::Progress(Some(1.0)));
+    let (given, moved) = (report.seeded.tracks, followed.moved);
     Ok(format!(
-        "{} track(s) given their plays from the log; the history of {} moved with its files.",
-        crate::thousands(report.seeded.tracks),
-        crate::thousands(followed.moved)
+        "{} track{} given {} plays from the log; the history of {} moved with {}.",
+        crate::thousands(given),
+        plural(given),
+        if given == 1 { "its" } else { "their" },
+        crate::thousands(moved),
+        if moved == 1 { "its file" } else { "their files" }
     ))
 }
 
@@ -1075,18 +1096,20 @@ fn check_job(s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(Update)) ->
     }
     let more_note = match more.len() {
         0 => String::new(),
-        n => format!(" {n} note(s) on covers, lyrics, duplicates and playlists in the log."),
+        n => format!(" {n} note{} on covers, lyrics, duplicates and playlists in the log.", plural(n)),
     };
     let tags_note = match tag_problems.len() {
         0 => String::new(),
-        n => format!(" {n} tag problem(s) would show on the player — see the log."),
+        n => format!(" {n} tag problem{} would show on the player — see the log.", plural(n)),
     };
     emit(Update::Say("looking for FFmpeg…".into()));
     let ffmpeg = engine::locate_ffmpeg()?;
     let mut stop_note = false;
+    let mut unread = 0;
     let checked = library::check(&s.library, &mut store, &ffmpeg, s.jobs, |ev| match ev {
         library::CheckEvent::Planned { total, stored, queued, skipped } => {
-            emit(Update::Say(format!("{total} FLACs: {stored} already checked, {queued} to check, {skipped} skipped")));
+            let counts = format!("{stored} already checked, {queued} to check, {skipped} skipped");
+            emit(Update::Say(format!("{total} FLAC{}: {counts}", plural(*total))));
         }
         library::CheckEvent::Measured { done, queued, path, measurement } => {
             emit(Update::Progress(Some(*done as f32 / (*queued).max(1) as f32)));
@@ -1099,6 +1122,7 @@ fn check_job(s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(Update)) ->
             }
         }
         library::CheckEvent::Failed { done, queued, path, error } => {
+            unread += 1;
             emit(Update::Log(format!("[{done}/{queued}] FAILED {}: {error}", short(path))));
         }
     })
@@ -1131,15 +1155,23 @@ fn check_job(s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(Update)) ->
     }
     emit(Update::Checked(checked.len()));
     emit(Update::Progress(Some(1.0)));
-    Ok(match flagged {
-        0 => format!(
-            "Checked {} FLACs; none look like anything but the lossless audio they claim.{tags_note}{more_note}",
-            checked.len()
-        ),
-        n => {
-            format!("Checked {} FLACs; {n} are worth a closer look — see the log.{tags_note}{more_note}", checked.len())
-        }
-    })
+    Ok(format!("{}{tags_note}{more_note}", check_said(checked.len(), unread, flagged)))
+}
+
+/// What a finished check says about the FLACs. A file that would not decode is in no card and no
+/// row, so it is counted here or it goes unnoticed.
+fn check_said(checked: usize, unread: usize, flagged: usize) -> String {
+    let unread = match unread {
+        0 => String::new(),
+        n => format!(" ({n} more could not be read: see the log)"),
+    };
+    let read = format!("Checked {checked} FLAC{}{unread}", plural(checked));
+    match flagged {
+        0 if checked == 1 => format!("{read}; it looks like the lossless audio it claims."),
+        0 => format!("{read}; none look like anything but the lossless audio they claim."),
+        1 => format!("{read}; 1 is worth a closer look — see the log."),
+        n => format!("{read}; {n} are worth a closer look — see the log."),
+    }
 }
 
 /// Read what is on the player, for the On the player, Likes & plays and Palettes pages. Reads only:
@@ -1155,9 +1187,13 @@ fn read_player_job(s: &Settings, emit: &mut dyn FnMut(Update)) -> Result<String,
         let scan = sync::scan_volume(root).map_err(|e| format!("{}: {e}", root.display()))?;
         let manifest = sync::Manifest::load(root);
         facts.albums.extend(albums_on(i, &scan, &manifest));
-        facts.likes += flint_core::likes::read_loved(&flint_core::likes::Volume::new(root, "")).len();
+        let drive = flint_core::stats::drive_root(root);
+        facts.likes += flint_core::likes::read_loved(&flint_core::likes::Volume::new(&drive, ""))
+            .ok()
+            .flatten()
+            .map_or(0, |l| l.len());
 
-        if let Ok(dir) = std::fs::read_dir(root.join("cinder_palettes")) {
+        if let Ok(dir) = std::fs::read_dir(drive.join("cinder_palettes")) {
             for e in dir.flatten() {
                 let name = e.file_name().to_string_lossy().into_owned();
                 if name.to_ascii_lowercase().ends_with(".palette") {
@@ -1184,7 +1220,8 @@ fn read_player_job(s: &Settings, emit: &mut dyn FnMut(Update)) -> Result<String,
         let drive = flint_core::stats::drive_root(root);
         match backup::take(&drive, &s.cache, &backup::stamp_now()) {
             Ok(Taken::New { name, files, .. }) => emit(Update::Log(format!(
-                "Copied the player's playlists, likes and settings ({files} files) to {}",
+                "Copied the player's playlists, likes and settings ({files} file{}) to {}",
+                plural(files),
                 s.cache.join(backup::FOLDER).join(name).display()
             ))),
             Ok(_) => {}
@@ -1195,10 +1232,13 @@ fn read_player_job(s: &Settings, emit: &mut dyn FnMut(Update)) -> Result<String,
     facts.palettes.sort_by_key(|p| p.name.to_lowercase());
     remembered_by_the_player(s, &mut facts, emit);
     let summary = format!(
-        "{} albums on the player, {} plays in the log, {} songs liked",
+        "{} album{} on the player, {} play{} in the log, {} song{} liked",
         crate::thousands(facts.albums.len()),
+        plural(facts.albums.len()),
         crate::thousands(facts.plays.len()),
-        crate::thousands(facts.likes)
+        plural(facts.plays.len()),
+        crate::thousands(facts.likes),
+        plural(facts.likes)
     );
     emit(Update::Player(Box::new(facts)));
     emit(Update::Progress(Some(1.0)));
@@ -1236,9 +1276,15 @@ fn pull_playlists_job(s: &Settings, emit: &mut dyn FnMut(Update)) -> Result<Stri
     emit(Update::Progress(Some(1.0)));
     Ok(match (report.pulled, report.failed) {
         (0, 0) => "No playlist on the player has changed since it was last taken back.".to_string(),
-        (n, 0) => format!("Took {n} playlist(s) back to {}. Their EDITED marks are off.", to.display()),
+        (1, 0) => format!("Took 1 playlist back to {}. Its EDITED mark is off.", to.display()),
+        (n, 0) => format!("Took {n} playlists back to {}. Their EDITED marks are off.", to.display()),
         (n, f) => {
-            format!("Took {n} playlist(s) back to {}; {f} failed and kept their marks — see the log.", to.display())
+            let kept = if f == 1 { "its mark" } else { "their marks" };
+            format!(
+                "Took {n} playlist{} back to {}; {f} failed and kept {kept} — see the log.",
+                plural(n),
+                to.display()
+            )
         }
     })
 }
@@ -1289,10 +1335,11 @@ fn remembered_by_the_player(s: &Settings, facts: &mut crate::PlayerFacts, emit: 
         Ok(lists) => {
             for l in lists {
                 emit(Update::Log(format!(
-                    "playlist  {}{} — {} tracks",
+                    "playlist  {}{} — {} track{}",
                     l.name,
                     if l.edited.is_some() { "  (changed on the player)" } else { "" },
-                    l.tracks
+                    l.tracks,
+                    plural(l.tracks)
                 )));
                 facts.playlists.push(crate::PlaylistRow { name: l.name, tracks: l.tracks, edited: l.edited.is_some() });
             }
@@ -1484,7 +1531,7 @@ mod tests {
         let after = fs::read_to_string(&stats).unwrap();
         assert!(after.contains("/contents_ext/Artist - Album/01 One.flac\t5\t12\t900"), "{after}");
         assert!(!after.contains("/contents/Artist"), "the old row was left behind: {after}");
-        assert!(lines.iter().any(|l| l.contains("their history went with them")), "{lines:#?}");
+        assert!(lines.iter().any(|l| l.contains("its history went with it")), "{lines:#?}");
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -1714,6 +1761,12 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    #[test]
+    fn a_check_counts_the_files_it_could_not_read() {
+        assert!(check_said(2, 402, 0).starts_with("Checked 2 FLACs (402 more could not be read: see the log); "));
+        assert_eq!(check_said(1, 0, 0), "Checked 1 FLAC; it looks like the lossless audio it claims.");
+    }
+
     /// Analysing a library with no engine installed is a *result*, not a failure: it says what it
     /// could not do and reports what it does know. The window would otherwise show an error box to
     /// everyone who has not installed Music Center, which is most people.
@@ -1730,7 +1783,7 @@ mod tests {
             }
         });
         let word = word.expect("no engine must not fail the job");
-        assert!(word.contains("1 tracks") || word.contains("1 track"), "{word}");
+        assert!(word.contains("1 track:"), "{word}");
         assert!(lines.iter().any(|l| l.contains("no engine")), "{lines:#?}");
         fs::remove_dir_all(&root).unwrap();
     }
@@ -1785,6 +1838,17 @@ mod tests {
         );
         assert_eq!(f.likes, 1);
         assert_eq!(f.palettes.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), vec!["moss.palette"]);
+        // The same player, given as its MUSIC folder.
+        s.volumes = vec![vol.join("MUSIC")];
+        let mut again = None;
+        run(Job::ReadPlayer, &s, &AtomicBool::new(false), &mut |u| {
+            if let Update::Player(f) = u {
+                again = Some(*f);
+            }
+        })
+        .unwrap();
+        let again = again.expect("the job reports what it read");
+        assert_eq!((again.plays.len(), again.likes, again.palettes.len()), (2, 1, 1));
         assert!(word.contains("2 albums"), "{word}");
         assert_eq!(walk(&vol), before, "reading the player wrote to it");
         assert_eq!(flint_core::backup::list(&s.cache).len(), 1, "and copied its own files to the PC");
@@ -1855,7 +1919,7 @@ mod tests {
             }
         })
         .unwrap();
-        assert!(word.starts_with("Took 1 playlist(s) back"), "{word}");
+        assert!(word.starts_with("Took 1 playlist back"), "{word}");
         assert!(rows.expect("the page is told").iter().all(|p| !p.edited), "the mark is off, so nothing is waiting");
         let on_pc = fs::read_to_string(pc.join(PULLED_FOLDER).join("late.m3u8")).unwrap();
         let in_library = std::path::absolute(library.join("A").join("One").join("01.flac")).unwrap();

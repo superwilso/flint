@@ -399,7 +399,9 @@ impl std::fmt::Display for Finding {
             Finding::Padded { bits, effective_bits } => {
                 write!(f, "{bits}-bit file holding {effective_bits}-bit samples")
             }
-            Finding::DecodeErrors { lines } => write!(f, "FFmpeg reported {lines} error line(s) decoding it"),
+            Finding::DecodeErrors { lines } => {
+                write!(f, "FFmpeg reported {lines} error line{} decoding it", crate::plural(*lines))
+            }
             Finding::Inconclusive => write!(f, "too short or too quiet to judge"),
         }
     }

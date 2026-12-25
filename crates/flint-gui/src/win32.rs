@@ -384,7 +384,7 @@ fn set_caption_dark(hwnd: Hwnd, dark: bool) {
         if dll.is_null() {
             return;
         }
-        let proc = GetProcAddress(dll, b"DwmSetWindowAttribute\0".as_ptr());
+        let proc = GetProcAddress(dll, c"DwmSetWindowAttribute".as_ptr().cast());
         if proc.is_null() {
             return;
         }
@@ -486,7 +486,7 @@ impl State {
             s.expect_plan = self.model.plan_key;
             s.also_remove = self.model.also_remove.iter().cloned().collect();
         }
-        s.internal = self.model.volumes[0].clone();
+        s.internal = self.model.volumes[0].as_deref().map(flint_core::stats::drive_root);
         s.palette_dir = self.model.palette_dir.clone();
         if self.model.draft.open {
             s.palette_draft = Some((self.model.draft.file(), self.model.draft.body()));
@@ -880,6 +880,18 @@ unsafe fn press(hwnd: Hwnd, id: Id) {
     }
 }
 
+/// Record the window's DPI and the client size it really has.
+unsafe fn measure(hwnd: Hwnd) {
+    STATE.with(|st| {
+        if let Some(state) = st.borrow_mut().as_mut() {
+            let mut r = RectW::default();
+            GetClientRect(hwnd, &mut r);
+            state.dpi = GetDpiForWindow(hwnd).max(96);
+            state.size = (state.unscale(r.right - r.left).max(MIN_W), state.unscale(r.bottom - r.top).max(MIN_H));
+        }
+    });
+}
+
 // ── the window procedure ───────────────────────────────────────────────────────────────────────
 
 unsafe extern "system" fn wnd_proc(hwnd: Hwnd, msg: u32, w: Wparam, l: Lparam) -> Lresult {
@@ -890,15 +902,7 @@ unsafe extern "system" fn wnd_proc(hwnd: Hwnd, msg: u32, w: Wparam, l: Lparam) -
             0
         }
         WM_SIZE => {
-            STATE.with(|st| {
-                if let Some(state) = st.borrow_mut().as_mut() {
-                    let mut r = RectW::default();
-                    GetClientRect(hwnd, &mut r);
-                    state.dpi = GetDpiForWindow(hwnd).max(96);
-                    state.size =
-                        (state.unscale(r.right - r.left).max(MIN_W), state.unscale(r.bottom - r.top).max(MIN_H));
-                }
-            });
+            measure(hwnd);
             InvalidateRect(hwnd, std::ptr::null(), 0);
             0
         }
@@ -919,7 +923,7 @@ unsafe extern "system" fn wnd_proc(hwnd: Hwnd, msg: u32, w: Wparam, l: Lparam) -
             if ours {
                 let changed = STATE.with(|st| {
                     let mut b = st.borrow_mut();
-                    let Some(state) = b.as_mut() else { return None };
+                    let state = b.as_mut()?;
                     let dark = wants_dark(state);
                     let next = if dark { Theme::dark() } else { Theme::light() };
                     if next.bg == state.theme.bg {
@@ -1361,7 +1365,7 @@ pub fn run_with(pref: Option<bool>) -> Result<(), String> {
 
         // The window was created before its DPI was known, at the 96-DPI size: on a scaled display
         // that is too small for the layout, which opened cropped until the first resize. Size it
-        // for this display now; the WM_SIZE this sends also records the real client size.
+        // for this display now.
         let scaled = |v: i32| (v as i64 * dpi as i64 / 96) as i32;
         const SWP_NOMOVE_NOZORDER: u32 = 0x0002 | 0x0004;
         // No bigger than the desktop's work area: a small laptop at 150 % has less room than the
@@ -1375,6 +1379,9 @@ pub fn run_with(pref: Option<bool>) -> Result<(), String> {
         };
         let (cx, cy) = (scaled(W + 24).min(fit.0), scaled(H + 48).min(fit.1));
         SetWindowPos(hwnd, std::ptr::null_mut(), 0, 0, cx, cy, SWP_NOMOVE_NOZORDER);
+        // At 96 DPI that is the size it already has, so no WM_SIZE comes: measure here, or the
+        // strip the frame leaves over is never painted.
+        measure(hwnd);
 
         SetWindowTextW(hwnd, title.as_ptr());
         set_caption_dark(hwnd, pref.unwrap_or_else(system_prefers_dark));

@@ -23,7 +23,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                 .find(|(i, _)| i == id)
                 .ok_or_else(|| format!("no shared theme `{id}`: `flint themes` lists them"))?
                 .1;
-            let dir = root.join(DIR_NAME);
+            let dir = flint_core::stats::drive_root(&root).join(DIR_NAME);
             std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
             let o = theme::install_shared(&dir, id, &files)?;
             println!("{}", theme::say(id, o));
@@ -33,7 +33,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         [] | [_] if !args.first().is_some_and(|a| a == "install") => {
-            let root = args.first().map(|v| PathBuf::from(v).join(DIR_NAME));
+            let root = args.first().map(|v| flint_core::stats::drive_root(v.as_ref()).join(DIR_NAME));
             let items = theme::read_shared(root.as_deref(), &mut |_, _| true)?;
             if items.is_empty() {
                 println!("No shared themes yet. See {}", theme::SITE);

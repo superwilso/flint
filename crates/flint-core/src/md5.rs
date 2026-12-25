@@ -104,9 +104,9 @@ pub fn digest(data: &[u8]) -> [u8; 16] {
     }
     message.extend_from_slice(&bits.to_le_bytes());
 
-    for chunk in message.chunks_exact(64) {
+    for chunk in message.as_chunks::<64>().0 {
         let mut m = [0u32; 16];
-        for (i, word) in chunk.chunks_exact(4).enumerate() {
+        for (i, word) in chunk.as_chunks::<4>().0.iter().enumerate() {
             m[i] = u32::from_le_bytes([word[0], word[1], word[2], word[3]]);
         }
         let [mut a, mut b, mut c, mut d] = state;

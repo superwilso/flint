@@ -31,8 +31,17 @@ fn window_choice() -> watch::Choice {
 
 fn with_env<R>(f: impl FnOnce(&watch::Env) -> R) -> R {
     let data = cache::default_dir();
-    f(&watch::Env { data: data.clone(), cache: data, drives: &watch::local_drives, shares: &sync::player_shares })
+    f(&watch::Env {
+        data: data.clone(),
+        cache: data,
+        drives: &watch::local_drives,
+        shares: &sync::player_shares,
+        network: &watch::over_network,
+    })
 }
+
+/// What `setup` and `status` say about an address.
+const ON_WIFI: &str = "by itself only while the player charges, which today's Cinder cannot say: so USB only";
 
 const NOT_SET_UP: &str = "no player is set up for the background sync: flint watch setup";
 
@@ -139,6 +148,9 @@ fn setup(o: &super::Opts, library: Option<&str>) -> Result<(), String> {
     for v in &p.volumes {
         println!("  to {}", p.redact(&v.display().to_string()));
     }
+    if p.wifi.is_some() {
+        println!("over Wi-Fi: {ON_WIFI}");
+    }
     if p.volumes.iter().all(|v| sync::Manifest::load(&sync::sync_root(v)).records.is_empty()) {
         println!("this player has had no copy from Flint yet: make the first one yourself (Copy, or flint sync)");
     }
@@ -155,7 +167,7 @@ fn status(data: &Path) {
                 println!("  drive  {}", p.redact(&v.display().to_string()));
             }
             if let Some((host, _)) = p.wifi.as_deref().and_then(watch::split_address) {
-                println!("  Wi-Fi  {host}");
+                println!("  Wi-Fi  {host} ({ON_WIFI})");
             }
             match &p.library {
                 Some(l) => println!("  music  {}", l.display()),

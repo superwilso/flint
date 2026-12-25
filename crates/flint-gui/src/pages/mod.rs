@@ -29,7 +29,9 @@ pub(crate) fn w(id: Id, rect: Rect, kind: Kind, text: impl Into<String>) -> Widg
 }
 
 pub(crate) fn heading(out: &mut Vec<Widget>, x: i32, y: i32, text: &str) {
-    out.push(w(Id::None, Rect::new(x, y, text_w(Face::Heading, text) + 8, 22), Kind::Heading, text));
+    // Segoe UI Semibold runs wider than `text_w` guesses: a quarter more, or "SensMe" is cut.
+    let width = text_w(Face::Heading, text) * 5 / 4 + 8;
+    out.push(w(Id::None, Rect::new(x, y, width, 22), Kind::Heading, text));
 }
 
 pub(crate) fn hint(out: &mut Vec<Widget>, x: i32, y: i32, width: i32, text: &str) {
@@ -342,4 +344,19 @@ pub(crate) fn short(p: &std::path::Path) -> String {
 fn choose_player(out: &mut Vec<Widget>, m: &Model, y: i32, inner: i32, why: &str) {
     let y = para(out, PAD, y, inner, why) + 8;
     flow(out, m, PAD, y, inner, &[(Id::PickVolume(0), "Choose the Walkman…".into())]);
+}
+
+#[cfg(test)]
+mod heading_tests {
+    use super::*;
+
+    /// The window draws headings in Segoe UI Semibold, about 0.6 em a letter.
+    #[test]
+    fn a_heading_has_room_for_its_words() {
+        for text in ["SensMe", "On the Walkman"] {
+            let mut out = Vec::new();
+            heading(&mut out, 0, 0, text);
+            assert!(out[0].rect.w * 10 >= text.len() as i32 * Face::Heading.px() * 6, "{text}");
+        }
+    }
 }

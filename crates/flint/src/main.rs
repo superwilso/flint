@@ -50,7 +50,7 @@ use std::process::ExitCode;
 
 use flint_core::{
     apply, cache, engine, engine::Engine, flac, id3, lastfm, lastfm_sync, library, likes, lossless, musiccenter,
-    playlists, smfmf, space, stats, sync, views,
+    playlists, plural, smfmf, space, stats, sync, views,
 };
 
 const USAGE: &str = "\
@@ -73,6 +73,7 @@ usage:
   flint watch setup [<library folder>] [--to <volume>]... [--wifi <address>] [--playlists <folder>] [--gb N|auto]... [--no-sensme] [--no-extras]
   flint watch status | stop | forget
   flint watch autostart [on|off]
+      (watch copies over USB; over Wi-Fi only while the player says it is charging, which today's Cinder cannot)
   flint shared <library folder> [--yes N|all]... [--no N|all]... [--keep-other N|all]... [--cache dir]
   flint lint <library folder> [<playlists folder>]
   flint lyrics <library folder> [--apply] [--cache dir]
@@ -442,7 +443,8 @@ fn scan(args: &[String]) -> Result<(), String> {
     println!("scanning {}  (cache {}, {} jobs)", root, dir.display(), jobs);
     let report = library::scan(Path::new(root), &mut c, engine.as_ref(), jobs, |ev| match ev {
         library::Event::Planned { total, cached, queued, skipped, adopted } => {
-            println!("{total} tracks: {cached} already analysed, {queued} to analyse, {skipped} skipped");
+            let counts = format!("{cached} already analysed, {queued} to analyse, {skipped} skipped");
+            println!("{total} track{}: {counts}", plural(*total));
             if *adopted > 0 {
                 println!("  {adopted} carried Sony's analysis already — taken from the files, not re-run");
             }
@@ -568,7 +570,8 @@ fn check(args: &[String]) -> Result<(), String> {
     let mut failed = 0;
     let checked = library::check(root, &mut store, &ffmpeg, jobs, |ev| match ev {
         library::CheckEvent::Planned { total, stored, queued, skipped } if !single => {
-            println!("{total} FLACs: {stored} already checked, {queued} to check, {skipped} skipped");
+            let counts = format!("{stored} already checked, {queued} to check, {skipped} skipped");
+            println!("{total} FLAC{}: {counts}", plural(*total));
         }
         library::CheckEvent::Measured { done, queued, path, measurement } if !single => {
             let f = lossless::findings(measurement);
@@ -637,8 +640,9 @@ fn check(args: &[String]) -> Result<(), String> {
     }
     let summary: Vec<String> = counts.iter().map(|(k, v)| format!("{v} {}", k.to_lowercase())).collect();
     println!(
-        "\n{} FLACs: {clean} clean{}{}",
+        "\n{} FLAC{}: {clean} clean{}{}",
         checked.len(),
+        plural(checked.len()),
         if summary.is_empty() { String::new() } else { format!(", {}", summary.join(", ")) },
         if failed > 0 { format!("; {failed} could not be read") } else { String::new() }
     );
@@ -737,13 +741,17 @@ fn lint_cmd(args: &[String]) -> Result<(), String> {
     for f in &found {
         println!("{}", f.line());
     }
-    println!("{} tag problem(s) that would show on the player.", found.len());
+    println!("{} tag problem{} that would show on the player.", found.len(), plural(found.len()));
     let more = flint_core::lint::library_check(library, &source, playlists).map_err(|e| e.to_string())?;
     println!();
     for f in &more {
         println!("{}", f.line());
     }
-    println!("{} other note(s): covers, lyrics, duplicates and playlists. Nothing was changed.", more.len());
+    println!(
+        "{} other note{}: covers, lyrics, duplicates and playlists. Nothing was changed.",
+        more.len(),
+        plural(more.len())
+    );
     Ok(())
 }
 
@@ -756,7 +764,8 @@ fn lyrics_cmd(args: &[String]) -> Result<(), String> {
     let source = sync::scan_library(library).map_err(|e| format!("{}: {e}", library.display()))?;
     let todo = lyrics::wanted(library, &source, &lyrics::nothing_for(&cache_dir, library));
     if !o.apply || todo.is_empty() {
-        println!("{} track(s) have no lyrics to show as they are sung.", todo.len());
+        let have = if todo.len() == 1 { "track has" } else { "tracks have" };
+        println!("{} {have} no lyrics to show as they are sung.", todo.len());
         if !todo.is_empty() {
             println!("Run again with --apply to ask LRCLIB (lrclib.net) and write a .lrc beside each one it has.");
         }
@@ -820,7 +829,7 @@ fn sync_cmd(args: &[String]) -> Result<(), String> {
         shared: &shared,
     };
     let p = sync::prepare(&req, &mut analysis, &mut |n| match n {
-        sync::Note::Library { files, bytes } => println!("  {files} files, {}", space::human(bytes)),
+        sync::Note::Library { files, bytes } => println!("  {files} file{}, {}", plural(files), space::human(bytes)),
         sync::Note::Adopted { tracks, saved } => println!(
             "  {tracks} already carried Sony's analysis — taken from the files{}",
             if saved > 0 {
@@ -831,12 +840,13 @@ fn sync_cmd(args: &[String]) -> Result<(), String> {
         ),
         sync::Note::AdoptFailed(e) => eprintln!("flint: reading existing SensMe tags: {e}"),
         sync::Note::Volume { root, on_device, files, budget, .. } => println!(
-            "  {} holds {} in {files} files, budget {}",
+            "  {} holds {} in {files} file{}, budget {}",
             root.display(),
             space::human(on_device),
+            plural(files),
             space::human(budget)
         ),
-        sync::Note::Playlists(n) => println!("  {n} playlists"),
+        sync::Note::Playlists(n) => println!("  {n} playlist{}", plural(n)),
         sync::Note::Unlisted(d) => println!("  left alone, its names are too long to read here: {d}"),
     })?;
     let mut p = p;
@@ -848,30 +858,41 @@ fn sync_cmd(args: &[String]) -> Result<(), String> {
     if !foreign.is_empty() {
         println!("\nkept: {} on the player that Flint did not put there", foreign.len());
         for f in &foreign {
-            let what = if f.playlist { "playlist".to_string() } else { format!("{} files", f.files) };
+            let what = if f.playlist { "playlist".to_string() } else { format!("{} file{}", f.files, plural(f.files)) };
             println!("  kept  {}/{}  ({what})", volumes[f.volume].root.display(), f.name);
         }
         println!("to remove one as well, add --also-remove <name>; --also-remove '*' removes them all");
     }
     println!(
-        "\nplan: {} to copy ({} tagged with SensMe data), {} to remove, {} playlists to write",
+        "\nplan: {} to copy ({} tagged with SensMe data), {} to remove, {} playlist{} to write",
         plan.copies.len(),
         tagged,
         plan.stale_files.len() + plan.stale_playlists.len(),
-        pending_playlists
+        pending_playlists,
+        plural(pending_playlists)
     );
     for (i, v) in volumes.iter().enumerate() {
         let albums = plan.assignments.values().filter(|&&a| a == i).count();
-        println!("  {}: {albums} albums, {} to copy", v.root.display(), space::human(plan.bytes_to_copy(i)));
+        let size = space::human(plan.bytes_to_copy(i));
+        println!("  {}: {albums} album{}, {size} to copy", v.root.display(), plural(albums));
     }
     if !plan.skipped.is_empty() {
-        println!("  no room for {} albums: {}", plan.skipped.len(), plan.skipped.join(", "));
+        println!(
+            "  no room for {} album{}: {}",
+            plan.skipped.len(),
+            plural(plan.skipped.len()),
+            plan.skipped.join(", ")
+        );
     }
     if !plan.shared.is_empty() {
-        println!("  {} songs stored once, listed under a second album", plan.shared.len());
+        println!("  {} song{} stored once, listed under a second album", plan.shared.len(), plural(plan.shared.len()));
     }
     if !plan.kept.is_empty() {
-        println!("  {} files already on the player, kept instead of copied again", plan.kept.len());
+        println!(
+            "  {} file{} already on the player, kept instead of copied again",
+            plan.kept.len(),
+            plural(plan.kept.len())
+        );
     }
     if nothing {
         println!("nothing to do.");
@@ -914,18 +935,21 @@ fn sync_cmd(args: &[String]) -> Result<(), String> {
                 println!("[{done}/{total}] {rel}{}", if *tagged { "  +SensMe" } else { "" });
             }
             apply::Event::Removed { rel, .. } => println!("removed {rel}"),
-            apply::Event::Playlist { name, tracks, .. } => println!("playlist {name} ({tracks} tracks)"),
+            apply::Event::Playlist { name, tracks, .. } => {
+                println!("playlist {name} ({tracks} track{})", plural(*tracks))
+            }
             apply::Event::Failed { what, error } => println!("FAILED {what}: {error}"),
         },
     )
     .map_err(|e| e.to_string())?;
     println!(
-        "\ndone: {} copied ({}, {} tagged), {} removed, {} playlists{}",
+        "\ndone: {} copied ({}, {} tagged), {} removed, {} playlist{}{}",
         out.copied,
         space::human(out.bytes),
         out.tagged,
         out.removed,
         out.playlists,
+        plural(out.playlists),
         if out.failed > 0 { format!(", {} failed", out.failed) } else { String::new() }
     );
     // An album that changed volume took its files with it; its ratings and play counts are keyed
@@ -1251,7 +1275,7 @@ fn preview_model(state: &str) -> Result<flint_gui::Model, String> {
                     "Benjamin Francis Leftwich/After the Rain/07 Shine.flac",
                     "24-bit file holding 16-bit samples",
                 ),
-                row("DAMAGED", "Four Tet/Three/06 Skater.flac", "FFmpeg reported 3 error line(s) decoding it"),
+                row("DAMAGED", "Four Tet/Three/06 Skater.flac", "FFmpeg reported 3 error lines decoding it"),
             ];
             m.checked = Some(3184);
             m.status = "Checked 3,184 FLACs; 5 are worth a closer look.".into();
@@ -1426,7 +1450,9 @@ fn lastfm_cmd(args: &[String]) -> Result<(), String> {
             // Ready means it should answer. Asking is the only way to know the key still works.
             let mut client = lastfm::Client::new(creds).map_err(|e| e.to_string())?;
             match client.loved_tracks(|_, _, _| {}) {
-                Ok(loved) => println!("\nLast.fm answers: {} loved track(s)", thousands(loved.len() as u64)),
+                Ok(loved) => {
+                    println!("\nLast.fm answers: {} loved track{}", thousands(loved.len() as u64), plural(loved.len()))
+                }
                 Err(e) => println!("\nLast.fm did not answer: {e}"),
             }
             Ok(())
@@ -1448,7 +1474,8 @@ fn scrobble_cmd(args: &[String]) -> Result<(), String> {
     let report =
         lastfm_sync::scrobble(&roots, lastfm::Credentials::load(), o.apply, &|| false, &mut |l| println!("{l}"))?;
     if !o.apply && report.found > 0 {
-        println!("\nnothing was sent. Add --apply to scrobble {} play(s).", thousands(report.found as u64));
+        let n = thousands(report.found as u64);
+        println!("\nnothing was sent. Add --apply to scrobble {n} play{}.", plural(report.found));
     }
     Ok(())
 }
@@ -1560,12 +1587,15 @@ fn stats_cmd(args: &[String]) -> Result<(), String> {
     if !o.apply {
         let mut todo = Vec::new();
         if report.seeded.tracks > 0 {
-            todo.push(format!("seed {} track(s)", thousands(report.seeded.tracks as u64)));
+            todo.push(format!("seed {} track{}", thousands(report.seeded.tracks as u64), plural(report.seeded.tracks)));
         }
         if followed.moved > 0 {
             todo.push(format!(
-                "move the history of {} track(s) to where the files are",
-                thousands(followed.moved as u64)
+                "move the history of {} track{} to where the file{} {}",
+                thousands(followed.moved as u64),
+                plural(followed.moved),
+                plural(followed.moved),
+                if followed.moved == 1 { "is" } else { "are" }
             ));
         }
         if !todo.is_empty() {
@@ -1595,7 +1625,7 @@ fn backup_cmd(args: &[String], restoring: bool) -> Result<(), String> {
         backup::Taken::Nothing => "the player holds nothing of its own to copy".to_string(),
         backup::Taken::Unchanged(n) => format!("unchanged since the copy of {n}"),
         backup::Taken::New { name, files, bytes } => {
-            format!("copied {files} file(s), {} KB, as {name}", bytes.div_ceil(1024))
+            format!("copied {files} file{}, {} KB, as {name}", plural(*files), bytes.div_ceil(1024))
         }
     };
     if !restoring {
@@ -1621,12 +1651,18 @@ fn backup_cmd(args: &[String], restoring: bool) -> Result<(), String> {
         for f in &files {
             println!("  {f}");
         }
-        println!("{} file(s) would replace the player's. Add --apply to put them back.", files.len());
+        let them = if files.len() == 1 { "it" } else { "them" };
+        println!(
+            "{} file{} would replace the player's. Add --apply to put {them} back.",
+            files.len(),
+            plural(files.len())
+        );
         return Ok(());
     }
     let (before, n) = backup::restore(&data, name, &drive, &backup::stamp_now()).map_err(|e| e.to_string())?;
     println!("the player as it was: {}", say(&before));
-    println!("put back {n} file(s) from {name}. Restart the player to read them.");
+    let them = if n == 1 { "it" } else { "them" };
+    println!("put back {n} file{} from {name}. Restart the player to read {them}.", plural(n));
     Ok(())
 }
 
@@ -1646,10 +1682,11 @@ fn playlists_cmd(args: &[String]) -> Result<(), String> {
         }
         for l in &lists {
             println!(
-                "  {}{} — {} track(s)",
+                "  {}{} — {} track{}",
                 if l.edited.is_some() { "EDITED  " } else { "        " },
                 l.name,
-                l.tracks
+                l.tracks,
+                plural(l.tracks)
             );
         }
         let edited = lists.iter().filter(|l| l.edited.is_some()).count();
@@ -1660,15 +1697,21 @@ fn playlists_cmd(args: &[String]) -> Result<(), String> {
     };
     let report = playlists::pull(&drive, to, o.library.as_deref(), o.apply, &mut |l| println!("{l}"))?;
     if report.edited == 0 {
-        println!("{} playlist(s) on the player, none changed since a PC last took them.", report.on_player);
+        let n = report.on_player;
+        println!("{n} playlist{} on the player, none changed since a PC last took them.", plural(n));
     } else if !o.apply {
-        println!("\nnothing was written. Add --apply to take {} playlist(s) back.", report.edited);
+        println!(
+            "\nnothing was written. Add --apply to take {} playlist{} back.",
+            report.edited,
+            plural(report.edited)
+        );
     } else {
         println!(
-            "\ndone: {} pulled to {}, {} EDITED mark(s) taken off{}",
+            "\ndone: {} pulled to {}, {} EDITED mark{} taken off{}",
             report.pulled,
             to.display(),
             report.cleared,
+            plural(report.cleared),
             if report.failed > 0 { format!(", {} failed", report.failed) } else { String::new() }
         );
     }

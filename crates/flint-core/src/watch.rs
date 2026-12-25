@@ -1,6 +1,9 @@
 //! The background sync: `flint watch`. It copies new and changed music to the one player the
 //! owner paired, when its drive appears or its Wi-Fi share answers.
 //!
+//! By itself it copies over USB. Over Wi-Fi it copies only while the player says it is charging
+//! (`watch_wifi.rs`), which today's Cinder cannot.
+//!
 //! It only ever adds. Anything a person should see first (a removal, a first copy, a plan far
 //! from the last one) is left for **Copy** in the window, and said.
 //!
@@ -11,12 +14,16 @@
 use std::collections::{BTreeSet, HashSet};
 use std::fs::{self, OpenOptions};
 use std::hash::{BuildHasher, DefaultHasher, Hash, Hasher, RandomState};
-use std::io::{self, Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::{apply, cache, lock, shared, space, stats, sync};
+
+#[path = "watch_wifi.rs"]
+mod wifi;
+use wifi::{charging, ASK_AGAIN};
+pub use wifi::{over_network, probe, split_address, Reach};
 
 /// At the top of each paired drive: `<id> <0 internal | 1 card>`. Nothing is written to a drive
 /// that does not carry it.
@@ -120,6 +127,8 @@ pub struct Env<'a> {
     pub drives: &'a dyn Fn() -> Vec<PathBuf>,
     /// The folders this system reaches a share address at ([`sync::player_shares`]).
     pub shares: &'a dyn Fn(&str) -> Result<Vec<PathBuf>, String>,
+    /// Is this folder reached over the network ([`over_network`])? Such a folder is not a cable.
+    pub network: &'a dyn Fn(&Path) -> bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,6 +139,22 @@ pub enum State {
     Held,
     /// Not now: tried again by itself.
     Later,
+    /// Over Wi-Fi only, and the player says it is not charging: asked again in a while.
+    Battery,
+    /// Over Wi-Fi only, and the player does not say whether it is charging: not asked again until
+    /// something changes.
+    Unsaid,
+}
+
+impl State {
+    /// As `watch-status.txt` has it.
+    fn word(self) -> &'static str {
+        match self {
+            State::Done => "done",
+            State::Held | State::Unsaid => "held",
+            State::Later | State::Battery => "later",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -234,15 +259,15 @@ pub fn forget(env: &Env) -> bool {
     true
 }
 
-/// Where a paired drive may be without asking the network: where it was at setup (unless that was
-/// a share, `\\host\…`, which is asked only after the player answers) and the drives mounted now.
+/// Where the drives may be: where they were at setup and the drives mounted now.
+fn mounted(env: &Env, p: &Pairing) -> Vec<PathBuf> {
+    p.volumes.iter().map(|v| stats::drive_root(v)).chain((env.drives)()).collect()
+}
+
+/// Those of [`mounted`] on a cable: a folder reached over the network is not touched until the
+/// player has said it is charging.
 fn cables(env: &Env, p: &Pairing) -> Vec<PathBuf> {
-    p.volumes
-        .iter()
-        .filter(|v| !v.to_string_lossy().starts_with(r"\\"))
-        .map(|v| stats::drive_root(v))
-        .chain((env.drives)())
-        .collect()
+    mounted(env, p).into_iter().filter(|v| !(env.network)(v)).collect()
 }
 
 /// The paired drives among `candidates`, internal first. `Err` says how many were found when not
@@ -301,74 +326,16 @@ pub fn local_drives() -> Vec<PathBuf> {
     parents.iter().flat_map(|p| fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path())).collect()
 }
 
-// ── Wi-Fi ────────────────────────────────────────────────────────────────────────────────────────
+// ── Finding the drives ───────────────────────────────────────────────────────────────────────────
 
-/// `http://host:port/code(-sd)` as (`host:port`, code).
-pub fn split_address(address: &str) -> Option<(String, String)> {
-    let rest = address.trim().strip_prefix("http://")?;
-    let rest = rest.strip_suffix("(-sd)").unwrap_or(rest).trim_end_matches('/');
-    let (host, code) = rest.split_once('/')?;
-    let host = if host.contains(':') { host.to_string() } else { format!("{host}:80") };
-    (!host.starts_with(':') && !code.is_empty()).then(|| (host, code.to_string()))
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Reach {
-    Here,
-    /// USB storage has the drive.
-    Busy,
-    /// Too many wrong codes, for a minute.
-    Locked,
-    BadCode,
-    Gone,
-    /// Something answers that is not a player's share. It is not sent the code.
-    Stranger,
-}
-
-/// One request, one answer's head.
-fn ask(host: &str, request: &str) -> Option<(u16, String)> {
-    let to = host.to_socket_addrs().ok()?.next()?;
-    let mut c = TcpStream::connect_timeout(&to, Duration::from_secs(3)).ok()?;
-    c.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
-    c.set_write_timeout(Some(Duration::from_secs(10))).ok()?;
-    c.write_all(request.as_bytes()).ok()?;
-    let mut head = Vec::new();
-    let mut buf = [0; 512];
-    while head.len() < 8192 && !head.windows(4).any(|w| w == b"\r\n\r\n") {
-        match c.read(&mut buf) {
-            Ok(0) | Err(_) => break,
-            Ok(n) => head.extend_from_slice(&buf[..n]),
-        }
-    }
-    let head = String::from_utf8_lossy(&head).to_ascii_lowercase();
-    let status = head.split_whitespace().nth(1)?.parse().ok()?;
-    Some((status, head))
-}
-
-/// Is the player's share answering at `address`, and does it take the code?
-pub fn probe(address: &str) -> Reach {
-    let Some((host, code)) = split_address(address) else { return Reach::BadCode };
-    let head = format!("Host: {host}\r\nContent-Length: 0\r\nConnection: close\r\n");
-    match ask(&host, &format!("OPTIONS / HTTP/1.1\r\n{head}\r\n")) {
-        None => return Reach::Gone,
-        Some((200, h)) if h.contains("\r\ndav:") => {}
-        Some(_) => return Reach::Stranger,
-    }
-    match ask(&host, &format!("PROPFIND /{code}/ HTTP/1.1\r\nDepth: 0\r\n{head}\r\n")) {
-        None => Reach::Gone,
-        Some((207, _)) => Reach::Here,
-        Some((503, _)) => Reach::Busy,
-        Some((429, _)) => Reach::Locked,
-        Some((404, _)) => Reach::BadCode,
-        Some(_) => Reach::Stranger,
-    }
-}
-
-/// The paired drives, over the cable first and then over Wi-Fi.
-fn locate(env: &Env, p: &Pairing) -> Result<Vec<PathBuf>, Report> {
-    let cable = find(p, &cables(env, p));
-    let found = match cable {
-        Ok(v) => return Ok(v),
+/// The paired drives, over the cable first and then over Wi-Fi. With them, the address that was
+/// used, if it was Wi-Fi.
+///
+/// This is the only way the background sync reaches a player over Wi-Fi, and the only place that
+/// lets it: nothing over the network is touched unless the player says it is charging.
+fn locate<'a>(env: &Env, p: &'a Pairing) -> Result<(Vec<PathBuf>, Option<&'a str>), Report> {
+    let found = match find(p, &cables(env, p)) {
+        Ok(v) => return Ok((v, None)),
         Err(n) => n,
     };
     let card = || report(State::Later, "the player's SD card is not there, so nothing is copied");
@@ -376,10 +343,11 @@ fn locate(env: &Env, p: &Pairing) -> Result<Vec<PathBuf>, Report> {
         return Err(if found > 0 { card() } else { report(State::Later, "the player is not connected") });
     };
     let later = |m: &str| Err(report(State::Later, m));
+    let gone = "the player does not answer (not connected, or its Wi-Fi is off)";
     match probe(address) {
         Reach::Here => {}
         _ if found > 0 => return Err(card()),
-        Reach::Gone => return later("the player does not answer (not connected, or its Wi-Fi is off)"),
+        Reach::Gone => return later(gone),
         Reach::Busy => return later("the player is on USB storage: Wi-Fi copies wait"),
         Reach::Locked => return later("the player's share is locked for a minute after wrong codes"),
         Reach::Stranger => return later("something else answers at the player's address: has it changed?"),
@@ -390,13 +358,30 @@ fn locate(env: &Env, p: &Pairing) -> Result<Vec<PathBuf>, Report> {
             ))
         }
     }
+    match charging(address) {
+        Some(Some(true)) => {}
+        Some(Some(false)) => return Err(report(State::Battery, "the player is not charging: Wi-Fi copies wait")),
+        Some(None) => return Err(report(State::Unsaid, "cannot tell if the player is charging: use USB")),
+        None => return later(gone),
+    }
     // A player set up with its card is asked for the card's share too, however the address was given.
     let both = match p.volumes.len() {
         2 => format!("{}(-sd)", address.trim().trim_end_matches("(-sd)")),
         _ => address.clone(),
     };
-    let shares = (env.shares)(&both).map_err(|e| report(State::Held, p.redact(&e)))?;
-    find(p, &shares).map_err(|_| {
+    // Shares the owner has mounted (Linux, macOS, a mapped drive letter) are as good.
+    let own = mounted(env, p).into_iter().filter(|v| (env.network)(v));
+    let shares: Vec<PathBuf> = match (env.shares)(&both) {
+        Ok(s) => s.into_iter().chain(own).collect(),
+        Err(e) => {
+            let own: Vec<PathBuf> = own.collect();
+            if find(p, &own).is_err() {
+                return Err(report(State::Held, p.redact(&e)));
+            }
+            own
+        }
+    };
+    find(p, &shares).map(|v| (v, Some(address.as_str()))).map_err(|_| {
         report(State::Later, "the player answers, but its drive or its card is not there, or is not the one set up")
     })
 }
@@ -443,14 +428,22 @@ struct Left {
 impl Left {
     fn words(&self) -> String {
         [
-            (self.removals, "removals wait for a click"),
-            (self.on_player, "files changed on the player left as they are (Copy does them)"),
-            (self.playlists, "playlists that would lose tracks, or are not Flint's, wait for a click"),
-            (self.albums, "albums do not fit"),
+            (self.removals, "removal waits for a click", "removals wait for a click"),
+            (
+                self.on_player,
+                "file changed on the player left as it is (Copy does it)",
+                "files changed on the player left as they are (Copy does them)",
+            ),
+            (
+                self.playlists,
+                "playlist that would lose tracks, or is not Flint's, waits for a click",
+                "playlists that would lose tracks, or are not Flint's, wait for a click",
+            ),
+            (self.albums, "album does not fit", "albums do not fit"),
         ]
         .iter()
-        .filter(|(n, _)| *n > 0)
-        .map(|(n, what)| format!("; {n} {what}"))
+        .filter(|(n, ..)| *n > 0)
+        .map(|&(n, one, many)| format!("; {n} {}", if n == 1 { one } else { many }))
         .collect()
     }
 }
@@ -471,7 +464,7 @@ fn run_pass(env: &Env, p: &Pairing, choice: &Choice, log: &mut dyn FnMut(&str)) 
     if !library.is_dir() {
         return report(State::Later, format!("the music folder is not there: {}; nothing touched", library.display()));
     }
-    let roots = match locate(env, p) {
+    let (roots, over_wifi) = match locate(env, p) {
         Ok(r) => r,
         Err(r) => return r,
     };
@@ -563,8 +556,9 @@ fn run_pass(env: &Env, p: &Pairing, choice: &Choice, log: &mut dyn FnMut(&str)) 
     let bytes: u64 = plan.copies.iter().map(|c| c.source_size).sum();
     if plan.copies.len() > MOST_FILES || bytes > MOST_BYTES {
         return held(format!(
-            "{} files ({}) to copy is more than Flint sends by itself: press Copy in Flint",
+            "{} file{} ({}) to copy is more than Flint sends by itself: press Copy in Flint",
             plan.copies.len(),
+            crate::plural(plan.copies.len()),
             space::human(bytes)
         ));
     }
@@ -588,9 +582,12 @@ fn run_pass(env: &Env, p: &Pairing, choice: &Choice, log: &mut dyn FnMut(&str)) 
     let mut to_copy: BTreeSet<(usize, String)> = plan.copies.iter().map(|c| (c.volume, c.rel.clone())).collect();
     save_pending(&env.data, to_copy.iter());
     if !plan.copies.is_empty() {
-        log(&format!("copying {} files ({})", plan.copies.len(), space::human(bytes)));
+        let n = plan.copies.len();
+        log(&format!("copying {n} file{} ({})", crate::plural(n), space::human(bytes)));
     }
     let failures = std::cell::Cell::new(0);
+    // Off the charger in the middle of a Wi-Fi copy: stop after the file in hand.
+    let off_charge = || over_wifi.is_some_and(|a| charging(a) != Some(Some(true)));
     let unplugged = || {
         volumes
             .iter()
@@ -604,7 +601,7 @@ fn run_pass(env: &Env, p: &Pairing, choice: &Choice, log: &mut dyn FnMut(&str)) 
         &mut manifests,
         |c| analysis.blob(&c.tag).ok(),
         false,
-        || failures.get() >= FAILURES_IN_A_ROW || env.data.join(STOP).exists() || unplugged(),
+        || failures.get() >= FAILURES_IN_A_ROW || env.data.join(STOP).exists() || unplugged() || off_charge(),
         |ev| match ev {
             apply::Event::Copied { rel, volume, .. } => {
                 failures.set(0);
@@ -615,7 +612,9 @@ fn run_pass(env: &Env, p: &Pairing, choice: &Choice, log: &mut dyn FnMut(&str)) 
                 failures.set(failures.get() + 1);
                 log(&format!("FAILED {what}: {error}"));
             }
-            apply::Event::Playlist { name, tracks, .. } => log(&format!("playlist {name} ({tracks} tracks)")),
+            apply::Event::Playlist { name, tracks, .. } => {
+                log(&format!("playlist {name} ({tracks} track{})", crate::plural(*tracks)))
+            }
             apply::Event::Removed { rel, .. } => log(&format!("cleared a half-written file: {rel}")),
         },
     );
@@ -627,15 +626,21 @@ fn run_pass(env: &Env, p: &Pairing, choice: &Choice, log: &mut dyn FnMut(&str)) 
                 report(
                     State::Later,
                     format!(
-                        "copied {} files, {} still to go{}; it tries again",
+                        "copied {} file{}, {} still to go{}; it tries again",
                         o.copied,
+                        crate::plural(o.copied),
                         to_copy.len(),
                         if o.failed > 0 { format!(" ({} did not arrive)", o.failed) } else { String::new() }
                     ),
                 )
             } else {
-                report(State::Done, format!("copied {} files ({}){}", o.copied, space::human(o.bytes), left.words()))
+                let s = crate::plural(o.copied);
+                report(State::Done, format!("copied {} file{s} ({}){}", o.copied, space::human(o.bytes), left.words()))
             }
+        }
+        // Pulled out part way, the manifest has nowhere to go: say what happened, not the error.
+        Err(_) if unplugged() => {
+            report(State::Later, "the player was disconnected part way; it carries on when it is back")
         }
         Err(e) => report(State::Later, format!("stopped: {e}; it tries again")),
     }
@@ -683,14 +688,10 @@ pub fn status(data: &Path) -> Option<(State, i64, String)> {
 /// Write `r` to the status file and the log, when it says something new.
 pub fn note(data: &Path, r: &Report) {
     let message = r.message.replace(['\n', '\r'], " ");
-    if status(data).is_some_and(|(s, _, m)| s == r.state && m == message) {
+    let state = r.state.word();
+    if status(data).is_some_and(|(s, _, m)| s.word() == state && m == message) {
         return;
     }
-    let state = match r.state {
-        State::Done => "done",
-        State::Held => "held",
-        State::Later => "later",
-    };
     let _ = cache::write_atomic(
         &data.join(STATUS),
         format!("state={state}\ntime={}\nmessage={message}\n", now_secs()).as_bytes(),
@@ -803,6 +804,9 @@ impl Watcher {
         // The stamp as it is after the pass, which may have copied.
         let key = (key.0, lock::stamp(&p.id));
         match r.state {
+            State::Battery => (self.next_try, self.wait) = (now + ASK_AGAIN, 0),
+            // Held, and however much changes, not asked again sooner than that.
+            State::Unsaid => (self.held, self.next_try, self.wait) = (Some(key), now + ASK_AGAIN, 0),
             State::Done => {
                 (self.done, self.held, self.wait) = (Some(key), None, 0);
                 let _ = cache::write_atomic(&env.data.join(STATE), format!("{} {}\n", key.0, key.1).as_bytes());

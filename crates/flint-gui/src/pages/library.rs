@@ -37,7 +37,11 @@ pub(super) fn check(m: &Model, inner: i32, mut y: i32, bottom: i32, out: &mut Ve
     let label = if m.checked.is_some() { "Check again" } else { "Check the library" };
     let note = match (m.library.is_some(), m.checked) {
         (false, _) => "Choose the music folder on Home first.".to_string(),
-        (true, Some(n)) => format!("Checked {} FLACs. Files already checked are not decoded again.", thousands(n)),
+        (true, Some(n)) => format!(
+            "Checked {} FLAC{}. Files already checked are not decoded again.",
+            thousands(n),
+            flint_core::plural(n)
+        ),
         (true, None) => "Files already checked are remembered, so a second run is quick.".to_string(),
     };
     y = action(out, m, y, inner, Id::Check, label, &note) + 16;

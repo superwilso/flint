@@ -41,6 +41,8 @@
   `cinder_loved.tsv` (a reset player, or only the card connected) counted as "nothing liked", which
   unloved every track on Last.fm. The same for a cut-off reply from Last.fm and for Flint's own
   record of the last run. *Covered by tests.*
+- **Likes are not removed when Last.fm leaves songs out.** A reply with its list missing, or one page of
+  it, was read as "nothing more is loved". It now says so and changes nothing. *Covered by a test.*
 - **Restoring the oldest backup works.** The safety copy made first deleted it. Files are now
   replaced whole, so a pulled cable cannot leave half of one. *Covered by tests.*
 - **Flint keeps its record of what it copied** when that file is damaged: one bad line costs one song,

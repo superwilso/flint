@@ -386,17 +386,7 @@ impl Client {
                 Signing::Open,
                 false,
             )?;
-            let Some(container) = root.child("lovedtracks") else { break };
-            pages = container.attr("totalPages").and_then(|v| v.parse().ok()).unwrap_or(1);
-            for track in container.children_named("track") {
-                let title = track.text_at("name");
-                let artist = track.text_at("artist/name");
-                if artist.is_empty() || title.is_empty() {
-                    continue;
-                }
-                let when = track.child("date").and_then(|d| d.attr("uts")).and_then(|v| v.parse().ok()).unwrap_or(0);
-                loved.push(Loved { artist, title, when });
-            }
+            pages = loved_page(&root, page, &mut loved)?;
             progress(page, pages, loved.len());
             page += 1;
         }
@@ -509,6 +499,28 @@ fn back_off(attempt: u32) {
     std::thread::sleep(Duration::from_secs(1u64 << attempt));
 }
 
+/// One page of `user.getLovedTracks` into `out`; the answer is how many pages there are. A page with
+/// no list in it is refused: read as an empty one, the songs it left out would be taken off the player.
+fn loved_page(root: &Node, page: u32, out: &mut Vec<Loved>) -> Result<u32, Error> {
+    let missing = || Error::Transport(format!("Last.fm left out page {page} of the loved tracks"));
+    let list = root.child("lovedtracks").ok_or_else(missing)?;
+    let pages = list.attr("totalPages").and_then(|v| v.parse().ok()).unwrap_or(1);
+    let some = list.attr("total") != Some("0") && page <= pages;
+    if some && list.children_named("track").next().is_none() {
+        return Err(missing());
+    }
+    for track in list.children_named("track") {
+        let title = track.text_at("name");
+        let artist = track.text_at("artist/name");
+        if artist.is_empty() || title.is_empty() {
+            continue;
+        }
+        let when = track.child("date").and_then(|d| d.attr("uts")).and_then(|v| v.parse().ok()).unwrap_or(0);
+        out.push(Loved { artist, title, when });
+    }
+    Ok(pages)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{sign, Credentials};
@@ -589,5 +601,21 @@ mod tests {
             "<lfm status=\"ok\"><lovedtracks totalPages=\"1\"><track><name>A</name></track></lovedtracks></lfm>\n";
         assert!(super::answer(whole).is_some());
         assert!(super::answer(&whole[..whole.find("</lovedtracks>").unwrap()]).is_none());
+    }
+
+    /// A reply that says "ok" with the list, or one page of it, left out is not "nothing is loved".
+    #[test]
+    fn a_loved_page_without_its_list_is_refused() {
+        let read = |body: &str, page| {
+            let root = super::answer(&format!("<lfm status=\"ok\">{body}</lfm>\n")).unwrap();
+            let mut out = Vec::new();
+            super::loved_page(&root, page, &mut out).map(|pages| (pages, out.len())).ok()
+        };
+        let one = "<track><name>A</name><artist><name>B</name></artist></track>";
+        assert_eq!(read(&format!("<lovedtracks totalPages=\"3\">{one}</lovedtracks>"), 1), Some((3, 1)));
+        assert_eq!(read("<lovedtracks totalPages=\"0\"></lovedtracks>", 1), Some((0, 0)), "nothing loved yet");
+        assert_eq!(read("<lovedtracks total=\"0\" totalPages=\"1\"></lovedtracks>", 1), Some((1, 0)), "nor here");
+        assert_eq!(read("", 1), None, "no list at all");
+        assert_eq!(read("<lovedtracks totalPages=\"3\"></lovedtracks>", 2), None, "a page of three with no songs");
     }
 }

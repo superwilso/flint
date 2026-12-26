@@ -137,6 +137,8 @@ pub enum Update {
     /// were always worked out here — until the window had meters, they only ever reached the user
     /// as a sentence in the log.
     Volume(usize, crate::VolumeFacts),
+    /// What the check found in the tags and files, sorted. Sent once, before the lossless check.
+    Notes(Vec<flint_core::lint::Note>),
     /// A file the check flagged, for the Check page's table.
     Finding(crate::CheckRow),
     /// A file the check found nothing wrong with, for the OK count's list (`flint check --all`).
@@ -187,7 +189,7 @@ pub fn run(job: Job, s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(Upd
         Job::Lyrics => lyrics_job(s, cancel, emit),
         Job::Restore => restore_job(s, emit),
         Job::SeedStats => seed_stats_job(s, emit),
-        Job::Check => check_job(s, cancel, emit),
+        Job::Check => check_job(s, cancel, emit, engine::locate_ffmpeg),
         Job::ReadPlayer => read_player_job(s, emit),
         Job::PlayerNet => player_net_job(s, emit),
         Job::PullPlaylists => pull_playlists_job(s, emit),
@@ -1050,7 +1052,8 @@ fn restore_job(s: &Settings, emit: &mut dyn FnMut(Update)) -> Result<String, Str
     match before {
         Taken::New { name, .. } => emit(Update::Log(format!("The player as it was is kept as {name}."))),
         Taken::Unchanged(name) => emit(Update::Log(format!("The player as it was is the same as {name}."))),
-        Taken::Nothing => {}
+        // A restore always takes a whole copy.
+        Taken::Refreshed(_) | Taken::Nothing => {}
     }
     emit(Update::Progress(Some(1.0)));
     let them = if n == 1 { "it" } else { "them" };
@@ -1079,31 +1082,36 @@ fn seed_stats_job(s: &Settings, emit: &mut dyn FnMut(Update)) -> Result<String, 
     ))
 }
 
-fn check_job(s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(Update)) -> Result<String, String> {
+fn check_job(
+    s: &Settings,
+    cancel: &AtomicBool,
+    emit: &mut dyn FnMut(Update),
+    find_ffmpeg: impl Fn() -> Result<PathBuf, String>,
+) -> Result<String, String> {
     let mut store = lossless::Store::open(&s.cache).map_err(|e| format!("{}: {e}", s.cache.display()))?;
     emit(Update::Progress(None));
-    // Tags first: cheap, needs no FFmpeg, and what it finds shows on the player as split albums.
+    // Tags and files first: cheap, needs no FFmpeg, and the page shows them while the FLACs decode.
     emit(Update::Say("reading the tags…".into()));
     let source = sync::scan_library(&s.library).map_err(|e| format!("{}: {e}", s.library.display()))?;
-    let tag_problems = flint_core::lint::lint(&s.library, &source);
-    for f in &tag_problems {
-        emit(Update::Log(format!("Tags: {}", f.line())));
-    }
-    let more =
-        flint_core::lint::library_check(&s.library, &source, s.playlists.as_deref()).map_err(|e| e.to_string())?;
-    for f in &more {
-        emit(Update::Log(f.line()));
-    }
-    let more_note = match more.len() {
-        0 => String::new(),
-        n => format!(" {n} note{} on covers, lyrics, duplicates and playlists in the log.", plural(n)),
+    let mut found = flint_core::lint::lint(&s.library, &source);
+    // A playlists folder that has gone (a drive unplugged, a folder renamed) costs only its own part.
+    let lists = s.playlists.as_deref();
+    let there = lists.filter(|d| d.is_dir());
+    found.extend(flint_core::lint::library_check(&s.library, &source, there).map_err(|e| e.to_string())?);
+    let mut notes_note = match found.len() {
+        0 => " Nothing to fix in tags and files.".to_string(),
+        n => format!(" {} thing{} under Tags and files.", crate::thousands(n), plural(n)),
     };
-    let tags_note = match tag_problems.len() {
-        0 => String::new(),
-        n => format!(" {n} tag problem{} would show on the player — see the log.", plural(n)),
-    };
+    if lists != there {
+        notes_note += " The playlists folder was not found, so playlists were not checked.";
+    }
+    emit(Update::Notes(flint_core::lint::notes(&found)));
     emit(Update::Say("looking for FFmpeg…".into()));
-    let ffmpeg = engine::locate_ffmpeg()?;
+    // Not an error: the findings above stand, and the page says what the lossless part needs.
+    let Ok(ffmpeg) = find_ffmpeg() else {
+        emit(Update::Progress(Some(1.0)));
+        return Ok(format!("Lossless was not checked: FFmpeg is not on this PC.{notes_note}"));
+    };
     let mut stop_note = false;
     let mut unread = 0;
     let checked = library::check(&s.library, &mut store, &ffmpeg, s.jobs, |ev| match ev {
@@ -1129,9 +1137,8 @@ fn check_job(s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(Update)) ->
     .map_err(|e| format!("{}: {e}", s.library.display()))?;
     store.save().map_err(|e| e.to_string())?;
 
-    // The log gets every flagged file, because that list IS the answer; the terminal prints the
-    // same thing. A clean library prints nothing and says so in one line. The Check page gets the
-    // same list as rows: the first finding is the verdict, all of them together are the "why".
+    // The page gets every flagged file as a row: the first finding is the verdict, all of them
+    // together are the "why".
     let mut flagged = 0;
     for c in &checked {
         let findings = lossless::findings(&c.measurement);
@@ -1148,14 +1155,13 @@ fn check_job(s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(Update)) ->
         }
         flagged += 1;
         let labels: Vec<&str> = findings.iter().map(|f| f.label()).collect();
-        emit(Update::Log(format!("{}  —  {}", short(&c.path), labels.join(", "))));
         let file = c.path.strip_prefix(&s.library).unwrap_or(&c.path).display().to_string();
         let why: Vec<String> = findings.iter().map(|f| f.to_string()).collect();
         emit(Update::Finding(crate::CheckRow { verdict: labels[0].to_string(), file, why: why.join("; ") }));
     }
     emit(Update::Checked(checked.len()));
     emit(Update::Progress(Some(1.0)));
-    Ok(format!("{}{tags_note}{more_note}", check_said(checked.len(), unread, flagged)))
+    Ok(format!("{}{notes_note}", check_said(checked.len(), unread, flagged)))
 }
 
 /// What a finished check says about the FLACs. A file that would not decode is in no card and no
@@ -1163,14 +1169,14 @@ fn check_job(s: &Settings, cancel: &AtomicBool, emit: &mut dyn FnMut(Update)) ->
 fn check_said(checked: usize, unread: usize, flagged: usize) -> String {
     let unread = match unread {
         0 => String::new(),
-        n => format!(" ({n} more could not be read: see the log)"),
+        n => format!(" ({n} more could not be read: see the log under Lossless)"),
     };
     let read = format!("Checked {checked} FLAC{}{unread}", plural(checked));
     match flagged {
         0 if checked == 1 => format!("{read}; it looks like the lossless audio it claims."),
         0 => format!("{read}; none look like anything but the lossless audio they claim."),
-        1 => format!("{read}; 1 is worth a closer look — see the log."),
-        n => format!("{read}; {n} are worth a closer look — see the log."),
+        1 => format!("{read}; 1 is worth a closer look."),
+        n => format!("{read}; {n} are worth a closer look."),
     }
 }
 
@@ -1220,15 +1226,24 @@ fn read_player_job(s: &Settings, emit: &mut dyn FnMut(Update)) -> Result<String,
         let drive = flint_core::stats::drive_root(root);
         match backup::take(&drive, &s.cache, &backup::stamp_now()) {
             Ok(Taken::New { name, files, .. }) => emit(Update::Log(format!(
-                "Copied the player's playlists, likes and settings ({files} file{}) to {}",
+                "Copied the player's {} ({files} file{}) to {}",
+                if backup::holds_state(&s.cache, &name) {
+                    "playlists, likes, settings, queue and Shelf"
+                } else {
+                    "playlists, likes and settings"
+                },
                 plural(files),
                 s.cache.join(backup::FOLDER).join(name).display()
             ))),
+            Ok(Taken::Refreshed(name)) => {
+                emit(Update::Log(format!("Updated the queue and Shelf in the copy of {name}.")))
+            }
             Ok(_) => {}
             Err(e) => emit(Update::Log(format!("Could not copy the player's own files: {e}"))),
         }
     }
     facts.backups = flint_core::backup::list(&s.cache);
+    facts.with_queue = facts.backups.iter().filter(|n| flint_core::backup::holds_state(&s.cache, n)).cloned().collect();
     facts.palettes.sort_by_key(|p| p.name.to_lowercase());
     remembered_by_the_player(s, &mut facts, emit);
     let summary = format!(
@@ -1761,9 +1776,37 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    /// Without FFmpeg the check still reports what it can, and does not end in an error.
+    #[test]
+    fn a_check_without_ffmpeg_still_shows_the_tags_and_files() {
+        let root = tmp("check-no-ffmpeg");
+        fs::create_dir_all(root.join("music/Album")).unwrap();
+        fs::write(root.join("music/Album/01.mp3"), b"\xff\xfb\x90\x64frames").unwrap();
+        // The playlists folder has gone as well: that is said, and stops nothing.
+        let gone = Some(root.join("no lists"));
+        let s = Settings { cache: root.join("data"), playlists: gone, ..Settings::new(root.join("music")) };
+        let mut notes = Vec::new();
+        let word = check_job(
+            &s,
+            &AtomicBool::new(false),
+            &mut |u| {
+                if let Update::Notes(n) = u {
+                    notes = n;
+                }
+            },
+            || Err("not here".into()),
+        )
+        .unwrap();
+        assert!(notes.iter().any(|n| flint_core::lint::KINDS[n.kind] == "No cover" && n.place == "Album"), "{notes:?}");
+        assert!(word.starts_with("Lossless was not checked: FFmpeg is not on this PC."), "{word}");
+        assert!(word.ends_with("so playlists were not checked."), "{word}");
+        fs::remove_dir_all(&root).unwrap();
+    }
+
     #[test]
     fn a_check_counts_the_files_it_could_not_read() {
-        assert!(check_said(2, 402, 0).starts_with("Checked 2 FLACs (402 more could not be read: see the log); "));
+        assert!(check_said(2, 402, 0)
+            .starts_with("Checked 2 FLACs (402 more could not be read: see the log under Lossless); "));
         assert_eq!(check_said(1, 0, 0), "Checked 1 FLAC; it looks like the lossless audio it claims.");
     }
 
@@ -1852,6 +1895,19 @@ mod tests {
         assert!(word.contains("2 albums"), "{word}");
         assert_eq!(walk(&vol), before, "reading the player wrote to it");
         assert_eq!(flint_core::backup::list(&s.cache).len(), 1, "and copied its own files to the PC");
+        // A Cinder that saves its queue: the file goes into that copy, and the page is told.
+        assert!(f.with_queue.is_empty());
+        fs::write(vol.join(flint_core::backup::STATE), "queue").unwrap();
+        let mut gained = None;
+        run(Job::ReadPlayer, &s, &AtomicBool::new(false), &mut |u| {
+            if let Update::Player(f) = u {
+                gained = Some(*f);
+            }
+        })
+        .unwrap();
+        let gained = gained.expect("the job reports what it read");
+        assert_eq!(flint_core::backup::list(&s.cache).len(), 1, "no new copy for the queue alone");
+        assert_eq!(gained.with_queue, gained.backups);
         let _ = fs::remove_dir_all(&vol);
     }
 

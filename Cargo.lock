@@ -53,7 +53,7 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "flint"
-version = "0.2.4"
+version = "0.3.0"
 dependencies = [
  "flint-core",
  "flint-gui",
@@ -62,11 +62,11 @@ dependencies = [
 
 [[package]]
 name = "flint-core"
-version = "0.2.4"
+version = "0.3.0"
 
 [[package]]
 name = "flint-gui"
-version = "0.2.4"
+version = "0.3.0"
 dependencies = [
  "flint-core",
  "flint-moods",
@@ -74,7 +74,7 @@ dependencies = [
 
 [[package]]
 name = "flint-moods"
-version = "0.2.4"
+version = "0.3.0"
 dependencies = [
  "flint-core",
  "rten",
@@ -302,7 +302,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "sensme-helper"
-version = "0.2.4"
+version = "0.3.0"
 
 [[package]]
 name = "smallvec"

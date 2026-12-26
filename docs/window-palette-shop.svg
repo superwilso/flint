@@ -11,7 +11,7 @@
 <rect x="10" y="236" width="164" height="40" rx="8" fill="#dbd5c9"/>
 <text x="22" y="256" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Look</text>
 <text x="22" y="302" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#5b564e" text-anchor="start" dominant-baseline="central">Settings</text>
-<text x="22" y="677" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Version 0.2.4</text>
+<text x="22" y="677" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#5b564e" text-anchor="start" dominant-baseline="central">Version 0.3.0</text>
 <text x="208" y="35" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="26" font-weight="600" fill="#1c1a17" text-anchor="start" dominant-baseline="central">Look</text>
 <text x="242" y="78" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#5b564e" text-anchor="middle" dominant-baseline="central">Themes</text>
 <text x="334" y="78" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#1c1a17" text-anchor="middle" dominant-baseline="central">Palettes  5</text>

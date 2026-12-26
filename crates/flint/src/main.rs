@@ -13,7 +13,7 @@
 //! flint sync <library> --to <volume> [--to <volume>] [--apply]   copy the library to the player
 //! flint watch [--once] | setup | status | stop | forget | autostart    the background sync
 //! flint shared <library> [--yes N|all] [--no N|all] [--keep-other N|all]  a song on two albums, stored once
-//! flint lint <library> [<playlists>]                             wrong tags, missing covers and lyrics, duplicates
+//! flint lint <library> [<playlists>] [--table]                   wrong tags, missing covers and lyrics, duplicates
 //! flint lyrics <library> [--apply]                                synced lyrics from LRCLIB, as .lrc beside each track
 //! flint inspect <file.flac | file.mp3 | result.smfmf>             show blocks / frames / chunks
 //! flint import [--from <Music Center data dir>]                   take analysis Music Center has already done
@@ -49,7 +49,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use flint_core::{
-    apply, cache, engine, engine::Engine, flac, id3, lastfm, lastfm_sync, library, likes, lossless, musiccenter,
+    apply, cache, engine, engine::Engine, flac, id3, lastfm, lastfm_sync, library, likes, lint, lossless, musiccenter,
     playlists, plural, smfmf, space, stats, sync, views,
 };
 
@@ -75,7 +75,7 @@ usage:
   flint watch autostart [on|off]
       (watch copies over USB; over Wi-Fi only while the player says it is charging, which today's Cinder cannot)
   flint shared <library folder> [--yes N|all]... [--no N|all]... [--keep-other N|all]... [--cache dir]
-  flint lint <library folder> [<playlists folder>]
+  flint lint <library folder> [<playlists folder>] [--table]
   flint lyrics <library folder> [--apply] [--cache dir]
   flint inspect <file.flac | file.mp3 | result.smfmf>
   flint import [--from <Music Center data folder>] [--cache dir]
@@ -90,7 +90,7 @@ usage:
   flint restore <volume> [<backup name>] [--apply] [--cache dir]
   flint licences
   flint gui [--dark | --light]
-  flint gui-preview <out.svg> [--state fresh|ready|planned|working|done|scanning|player|backup|radio|check|filtered|sensme|moods|moods-setup|likes|palettes|palette-new|palette-shop|themes|setup|settings|signed-in|about] [--dark]";
+  flint gui-preview <out.svg> [--state fresh|ready|planned|working|done|scanning|player|backup|radio|check|findings|filtered|sensme|moods|moods-setup|likes|palettes|palette-new|palette-shop|themes|setup|settings|signed-in|about] [--dark]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -172,6 +172,8 @@ struct Opts {
     apply: bool,
     /// `flint watch --once`: look now, and end.
     once: bool,
+    /// `flint lint --table`: one finding a line, for the browser page's table.
+    table: bool,
     no_sensme: bool,
     /// Leave cover art and lyrics on the PC (the window's "extras" switch, off).
     no_extras: bool,
@@ -221,6 +223,7 @@ fn opts(args: &[String]) -> Result<Opts, String> {
         playlists: None,
         apply: false,
         once: false,
+        table: false,
         no_sensme: false,
         no_extras: false,
         from: None,
@@ -278,6 +281,7 @@ fn opts(args: &[String]) -> Result<Opts, String> {
             "--light" => o.dark = Some(false),
             "--apply" => o.apply = true,
             "--once" => o.once = true,
+            "--table" => o.table = true,
             "--no-sensme" => o.no_sensme = true,
             "--no-extras" => o.no_extras = true,
             "--verbose" => o.verbose = true,
@@ -737,7 +741,12 @@ fn lint_cmd(args: &[String]) -> Result<(), String> {
     };
     let library = Path::new(library);
     let source = sync::scan_library(library).map_err(|e| format!("{}: {e}", library.display()))?;
-    let found = flint_core::lint::lint(library, &source);
+    let mut found = flint_core::lint::lint(library, &source);
+    if o.table {
+        found.extend(flint_core::lint::library_check(library, &source, playlists).map_err(|e| e.to_string())?);
+        print!("{}", flint_core::lint::table(&found));
+        return Ok(());
+    }
     for f in &found {
         println!("{}", f.line());
     }
@@ -1161,6 +1170,7 @@ fn preview_model(state: &str) -> Result<flint_gui::Model, String> {
                 ],
                 report: "Player health (Flint)\n".into(),
                 backups: vec!["2026-10-21 091204".into(), "2026-10-22 184511".into(), "2026-10-23 183005".into()],
+                with_queue: vec!["2026-10-23 183005".into()],
             };
             m.status = "8 albums on the player, 7 plays in the log, 14 songs liked".into();
             m.tab = match state {
@@ -1254,7 +1264,7 @@ fn preview_model(state: &str) -> Result<flint_gui::Model, String> {
                 m.focus = Some(flint_gui::Field::Colour(4));
             }
         }
-        "check" | "filtered" => {
+        "check" | "findings" | "filtered" => {
             use flint_gui::{CheckRow, Tab};
             ready(&mut m);
             let row = |v: &str, f: &str, why: &str| CheckRow { verdict: v.into(), file: f.into(), why: why.into() };
@@ -1278,6 +1288,28 @@ fn preview_model(state: &str) -> Result<flint_gui::Model, String> {
                 row("DAMAGED", "Four Tet/Three/06 Skater.flac", "FFmpeg reported 3 error lines decoding it"),
             ];
             m.checked = Some(3184);
+            let tags = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+            let mut found = vec![
+                lint::Finding::Splits {
+                    folder: "Compilations/Night Drive".into(),
+                    albums: vec![("Night Drive".into(), "Kavinsky".into()), ("Night Drive".into(), "Chromatics".into())],
+                },
+                lint::Finding::MissingFile {
+                    playlist: "Late night.m3u8".into(),
+                    line: "D:\\Music\\Bonobo\\Migration\\03 Break Apart.flac".into(),
+                },
+                lint::Finding::Duplicate {
+                    files: tags(&["Bicep - Isles/01 Atlas.flac", "Bicep - Best of/04 Atlas.flac"]),
+                },
+                lint::Finding::NoTags { file: "Downloads/track07.mp3".into() },
+                lint::Finding::NoTrackNumber { folder: "Field recordings/Iceland".into(), files: 6 },
+            ];
+            for album in ["Burial/Untrue", "Four Tet/Three", "Nick Drake/Pink Moon", "Radiohead/Kid A"] {
+                found.push(lint::Finding::NoCover { folder: album.into() });
+                found.push(lint::Finding::NoLyrics { folder: album.into(), files: 9, of: 11 });
+            }
+            m.notes = Some(lint::notes(&found));
+            m.check_lossless = state != "findings";
             m.status = "Checked 3,184 FLACs; 5 are worth a closer look.".into();
             m.tab = Tab::Check;
             if state == "filtered" {
@@ -1289,6 +1321,8 @@ fn preview_model(state: &str) -> Result<flint_gui::Model, String> {
         // A scan in the background, from the page it was started on, and from Sync: the answer to
         // "why can't I press anything while it scans" is that almost everything still presses.
         "moods" => {
+            ready(&mut m);
+            m.moods_ready = true;
             m.tab = flint_gui::Tab::Moods;
             m.mood_log = vec!["384 recordings matched".into(), "Six moods, 38 songs each".into()];
         }
@@ -1332,7 +1366,7 @@ fn preview_model(state: &str) -> Result<flint_gui::Model, String> {
         other => {
             return Err(format!(
                 "unknown state {other}; one of fresh, ready, planned, working, done, scanning, \
-                 player, backup, radio, check, filtered, sensme, moods, moods-setup, likes, palettes, palette-new, \
+                 player, backup, radio, check, findings, filtered, sensme, moods, moods-setup, likes, palettes, palette-new, \
                  palette-shop, themes, setup, settings, signed-in, about"
             ))
         }
@@ -1624,8 +1658,10 @@ fn backup_cmd(args: &[String], restoring: bool) -> Result<(), String> {
     let say = |t: &backup::Taken| match t {
         backup::Taken::Nothing => "the player holds nothing of its own to copy".to_string(),
         backup::Taken::Unchanged(n) => format!("unchanged since the copy of {n}"),
+        backup::Taken::Refreshed(n) => format!("the queue and Shelf updated in the copy of {n}; nothing else changed"),
         backup::Taken::New { name, files, bytes } => {
-            format!("copied {files} file{}, {} KB, as {name}", plural(*files), bytes.div_ceil(1024))
+            let state = if backup::holds_state(&data, name) { ", with the queue and Shelf" } else { "" };
+            format!("copied {files} file{}, {} KB, as {name}{state}", plural(*files), bytes.div_ceil(1024))
         }
     };
     if !restoring {
@@ -1652,6 +1688,9 @@ fn backup_cmd(args: &[String], restoring: bool) -> Result<(), String> {
             println!("  {f}");
         }
         let them = if files.len() == 1 { "it" } else { "them" };
+        if files.iter().any(|f| f == backup::STATE) {
+            println!("The queue, your place and the Shelf are in this copy.");
+        }
         println!(
             "{} file{} would replace the player's. Add --apply to put {them} back.",
             files.len(),
@@ -1923,6 +1962,7 @@ mod window_parity {
             ("shared --keep-other", Control(Id::SwapPair(0))),
             ("shared --cache", CliOnly(CACHE)),
             ("lint", Job(Job::Check)),
+            ("lint --table", Job(Job::Check)),
             ("lyrics", Job(Job::Lyrics)),
             ("lyrics --apply", Job(Job::Lyrics)),
             ("lyrics --cache", CliOnly(CACHE)),

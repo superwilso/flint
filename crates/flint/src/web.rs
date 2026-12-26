@@ -25,6 +25,9 @@ const LOG_KEEP: usize = 400 << 10;
 
 static BUSY: AtomicBool = AtomicBool::new(false);
 static LOG: Mutex<String> = Mutex::new(String::new());
+/// What the last `lint --table` printed, for the page's table: kept apart from the log, which drops
+/// its oldest lines and would lose most of a large library's findings. The count says it changed.
+static FINDINGS: Mutex<(u64, String)> = Mutex::new((0, String::new()));
 /// How the last command ended: "", "ok", "failed" or "stopped".
 static LAST: Mutex<&str> = Mutex::new("");
 // A mood job is stopped by its cooperative stop signal, not killed, so it cannot publish an
@@ -112,6 +115,9 @@ fn handle(s: TcpStream, port: u16, token: &str) -> Result<(), String> {
     match (method.as_str(), path) {
         ("GET", "/") => reply(&mut s, "200 OK", "text/html; charset=utf-8", PAGE),
         ("GET", "/state") => reply(&mut s, "200 OK", "application/json", &state()),
+        ("GET", "/findings") => {
+            reply(&mut s, "200 OK", "text/tab-separated-values; charset=utf-8", &FINDINGS.lock().unwrap().1)
+        }
         ("GET", "/saved") => {
             let saved = std::fs::read_to_string(saved_path()).unwrap_or_else(|_| "{}".into());
             reply(&mut s, "200 OK", "application/json", &saved)
@@ -238,18 +244,24 @@ fn run(args: &[String], input: &str) -> &'static str {
     if let Some(mut i) = child.stdin.take() {
         let _ = writeln!(i, "{input}");
     }
-    let pump = |r: Box<dyn Read + Send>| {
+    let table = args[0] == "lint" && args.iter().any(|a| a == "--table");
+    if table {
+        let mut f = FINDINGS.lock().unwrap();
+        *f = (f.0 + 1, String::new());
+    }
+    let pump = |r: Box<dyn Read + Send>, keep: fn(&str)| {
         std::thread::spawn(move || {
             let mut r = BufReader::new(r);
             let mut buf = Vec::new();
             while r.read_until(b'\n', &mut buf).is_ok_and(|n| n > 0) {
-                log(&String::from_utf8_lossy(&buf));
+                keep(&String::from_utf8_lossy(&buf));
                 buf.clear();
             }
         })
     };
-    let out = pump(Box::new(child.stdout.take().unwrap()));
-    let err = pump(Box::new(child.stderr.take().unwrap()));
+    let found: fn(&str) = |line| FINDINGS.lock().unwrap().1.push_str(line);
+    let out = pump(Box::new(child.stdout.take().unwrap()), if table { found } else { log });
+    let err = pump(Box::new(child.stderr.take().unwrap()), log);
     *CHILD.lock().unwrap() = Some(Running { child, stop: stop.clone() });
     let status = loop {
         std::thread::sleep(std::time::Duration::from_millis(100));
@@ -265,6 +277,11 @@ fn run(args: &[String], input: &str) -> &'static str {
         let _ = std::fs::remove_file(path);
     }
     let _ = (out.join(), err.join());
+    if table {
+        let mut f = FINDINGS.lock().unwrap();
+        f.0 += 1;
+        log(&format!("{} to look at, in the table.\n", f.1.lines().count()));
+    }
     if *LAST.lock().unwrap() == "stopped" {
         log("Stopped.\n");
         return "stopped";
@@ -345,14 +362,19 @@ fn has_music(d: &Path) -> bool {
 fn state() -> String {
     let home = std::env::var("HOME").unwrap_or_default();
     let players: Vec<String> = players().iter().map(|p| json(&p.display().to_string())).collect();
+    let moods = flint_core::cache::default_dir().join("moods");
     format!(
-        "{{\"busy\":{},\"last\":{},\"os\":{},\"home\":{},\"players\":[{}],\"needsSetup\":{},\"log\":{}}}",
+        "{{\"busy\":{},\"last\":{},\"os\":{},\"home\":{},\"players\":[{}],\"needsSetup\":{},\"ffmpeg\":{},\
+         \"analysed\":{},\"findings\":{},\"log\":{}}}",
         BUSY.load(Ordering::SeqCst),
         json(&LAST.lock().unwrap()),
         json(std::env::consts::OS),
         json(&home),
         players.join(","),
-        flint_moods::setup::needed(&flint_core::cache::default_dir().join("moods")),
+        flint_moods::setup::needed(&moods),
+        flint_core::engine::locate_ffmpeg().is_ok(),
+        moods.join("library.mood").is_file(),
+        FINDINGS.lock().unwrap().0,
         json(&LOG.lock().unwrap())
     )
 }
@@ -442,6 +464,19 @@ mod tests {
             assert!(PAGE.contains(part), "the page lost {part}");
         }
         assert!(PAGE.contains(flint_core::engine::FFMPEG_URL), "the page lost its FFmpeg link");
+    }
+
+    /// The page's Moods and Check flows: each needs what `/state` says, and the findings are
+    /// served apart from the log.
+    #[test]
+    fn the_page_shows_the_next_step_and_the_findings_table() {
+        let state = state();
+        for part in ["\"ffmpeg\":", "\"analysed\":", "\"findings\":"] {
+            assert!(state.contains(part), "{state}");
+        }
+        for part in ["id=\"moods-from\"", "const moodsNext", "'/findings?t='", "id=\"found-rows\""] {
+            assert!(PAGE.contains(part), "the page lost {part}");
+        }
     }
 
     #[test]

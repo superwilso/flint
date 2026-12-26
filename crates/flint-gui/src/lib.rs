@@ -163,6 +163,12 @@ pub enum Id {
     Verdict(usize),
     /// Check ▸ forget the filter.
     ClearFilter,
+    /// Check ▸ the lossless verdicts (`true`), or what was found in the tags and files.
+    CheckView(bool),
+    /// Check ▸ one kind's card (into `lint::KINDS`): show only that kind. Pressed again, all.
+    NoteKind(usize),
+    /// Put the line that installs FFmpeg on the clipboard.
+    CopyWinget,
     /// Settings ▸ Last.fm ▸ keep the API key and secret typed in.
     LastfmSaveKey,
     /// Settings ▸ Last.fm ▸ open the page where a key is made, in the browser.
@@ -497,6 +503,8 @@ pub struct PlayerFacts {
     pub report: String,
     /// The copies of the player's own files on this PC (`flint_core::backup`), oldest first.
     pub backups: Vec<String>,
+    /// Which of `backups` hold the queue, the place in the song and the Shelf.
+    pub with_queue: Vec<String>,
 }
 
 /// A job a worker thread runs. The window never runs one itself — see `win32::start`.
@@ -968,7 +976,7 @@ pub struct Model {
     /// The SensMe page's log: the analysis and the import.
     pub sensme_log: Vec<String>,
     pub mood_log: Vec<String>,
-    /// The Check page's list: what the tag check would have the player show wrongly.
+    /// The Check page's log: files the lossless check could not read.
     pub check_log: Vec<String>,
     pub mood_confirm: Option<moods::Task>,
     /// The Likes & plays page's log: everything that talked to Last.fm.
@@ -1042,6 +1050,13 @@ pub struct Model {
     /// Check ▸ the filter: text to look for, and one verdict (an index into `pages::VERDICTS`).
     pub check_filter: String,
     pub check_verdict: Option<usize>,
+    /// What the last check found in the tags and files; `None` before one has got that far.
+    pub notes: Option<Vec<flint_core::lint::Note>>,
+    pub check_kind: Option<usize>,
+    /// Check ▸ the lossless verdicts are on show, not the tags and files.
+    pub check_lossless: bool,
+    /// Moods has analysed this PC's music: there is an index to explore and send.
+    pub moods_ready: bool,
     /// The last "Compare likes", until something makes it stale.
     pub likes_plan: Option<LikesPlan>,
     /// Likes & plays ▸ which way likes may move. Per run: not kept in `gui.conf`.
@@ -1246,6 +1261,19 @@ impl Model {
                     || r.why.to_lowercase().contains(&needle)
                     || r.verdict.to_lowercase().contains(&needle)
             })
+            .collect()
+    }
+
+    /// The findings the Check page's tags and files table shows: the kind chosen, if one is, and
+    /// the filter text anywhere in the kind, the place or what is wrong, ignoring case.
+    pub fn note_rows(&self) -> Vec<&flint_core::lint::Note> {
+        let needle = self.check_filter.trim().to_lowercase();
+        let has = |s: &str| s.to_lowercase().contains(&needle);
+        self.notes
+            .iter()
+            .flatten()
+            .filter(|n| self.check_kind.is_none_or(|k| n.kind == k))
+            .filter(|n| needle.is_empty() || has(&n.place) || has(&n.what) || has(flint_core::lint::KINDS[n.kind]))
             .collect()
     }
 
@@ -1629,7 +1657,8 @@ fn ready(m: &Model, job: Job) -> bool {
     let volume = m.volumes.iter().any(Option::is_some);
     match job {
         Job::Mood(moods::Task::SetUp) => m.needs_setup,
-        Job::Mood(moods::Task::Analyse | moods::Task::Rebuild) if m.needs_setup => false,
+        Job::Mood(moods::Task::Analyse | moods::Task::Rebuild) if m.needs_setup || m.no_ffmpeg => false,
+        Job::Mood(moods::Task::Explore | moods::Task::Check | moods::Task::Send) if !m.moods_ready => false,
         Job::Mood(t) => (!t.library() || m.library.is_some()) && (!t.player() || m.volumes[0].is_some()),
         Job::Plan => m.library.is_some() && volume,
         Job::Apply => m.library.is_some() && volume && m.planned,
@@ -1675,6 +1704,9 @@ pub fn live(m: &Model, id: Id) -> bool {
         | Id::Stop
         | Id::Verdict(_)
         | Id::ClearFilter
+        | Id::CheckView(_)
+        | Id::NoteKind(_)
+        | Id::CopyWinget
         | Id::LastfmGetKey
         | Id::GetMusicCenter
         | Id::GetFfmpeg
@@ -1856,7 +1888,18 @@ pub fn click(m: &mut Model, id: Id) -> Option<Job> {
             m.check_verdict = if m.check_verdict == Some(i) { None } else { Some(i) };
             m.scroll[Tab::Check.index()][Area::Table as usize] = 0;
         }
+        Id::CheckView(lossless) => {
+            m.check_lossless = lossless;
+            m.scroll[Tab::Check.index()][Area::Table as usize] = 0;
+        }
+        Id::NoteKind(i) => {
+            m.check_kind = if m.check_kind == Some(i) { None } else { Some(i) };
+            m.scroll[Tab::Check.index()][Area::Table as usize] = 0;
+        }
+        // The platform does it: the clipboard is Windows'.
+        Id::CopyWinget => {}
         Id::ClearFilter => {
+            m.check_kind = None;
             m.check_verdict = None;
             m.check_filter.clear();
             m.scroll[Tab::Check.index()][Area::Table as usize] = 0;
@@ -2091,6 +2134,8 @@ pub fn started(m: &mut Model, job: Job) {
         m.scroll[Tab::Check.index()][Area::Log as usize] = 0;
         m.findings.clear();
         m.clean.clear();
+        m.checked = None;
+        m.notes = None;
     }
     if matches!(job, Job::CompareLikes | Job::SyncLikes) {
         m.likes_plan = None;
@@ -2136,6 +2181,10 @@ pub fn update(m: &mut Model, job: Job, u: job::Update) {
             if let Some(slot) = m.dest.get_mut(i) {
                 *slot = Some(facts);
             }
+        }
+        Update::Notes(rows) => {
+            m.notes = Some(rows);
+            m.scroll[Tab::Check.index()][Area::Table as usize] = 0;
         }
         Update::Finding(row) => m.findings.push(row),
         Update::Clean(row) => m.clean.push(row),
@@ -2241,6 +2290,9 @@ pub fn finished(m: &mut Model, job: Job, result: Result<String, String>) -> Opti
     if job == Job::Mood(moods::Task::SetUp) && result.is_ok() {
         m.needs_setup = false;
     }
+    if matches!(job, Job::Mood(moods::Task::Analyse | moods::Task::Rebuild)) && result.is_ok() {
+        m.moods_ready = true;
+    }
     let (line, err) = match result {
         Ok(word) => (word, None),
         Err(why) => (format!("stopped: {why}"), Some(why)),
@@ -2250,7 +2302,7 @@ pub fn finished(m: &mut Model, job: Job, result: Result<String, String>) -> Opti
     if job == Job::Apply || (job == Job::Plan && !m.planned) {
         m.last_sync = Some((job, err.is_none(), line.clone()));
     }
-    // The Check page's list holds tag problems only; its summary is the status line.
+    // The Check page's log holds what went wrong on the way; its summary is the status line.
     if job != Job::Check {
         m.pane_mut(job.pane()).push(line);
     }
@@ -2261,7 +2313,16 @@ pub fn finished(m: &mut Model, job: Job, result: Result<String, String>) -> Opti
 pub fn set_path(m: &mut Model, id: Id, path: PathBuf) {
     m.mood_confirm = None;
     match id {
-        Id::PickLibrary => m.library = Some(path),
+        Id::PickLibrary => {
+            // What the last check found is about the folder it read.
+            if m.library.as_ref() != Some(&path) && !m.is_running(Job::Check) {
+                (m.notes, m.checked) = (None, None);
+                m.findings.clear();
+                m.clean.clear();
+                m.check_log.clear();
+            }
+            m.library = Some(path);
+        }
         Id::PickVolume(i) => {
             m.volumes[i] = Some(path);
             m.likes_plan = None;
@@ -2284,6 +2345,8 @@ pub fn set_path(m: &mut Model, id: Id, path: PathBuf) {
 
 #[cfg(test)]
 mod layout_tests;
+#[cfg(test)]
+mod library_tests;
 
 #[cfg(test)]
 pub(crate) mod tests {
@@ -2381,6 +2444,7 @@ pub(crate) mod tests {
     fn a_long_table_scrolls_every_way_and_stops_at_its_ends() {
         let mut m = ready();
         m.tab = Tab::Check;
+        m.check_lossless = true;
         m.checked = Some(500);
         m.findings = (0..100)
             .map(|i| CheckRow { verdict: "LOSSY".into(), file: format!("file {i:03}"), why: "cut at 16 kHz".into() })
@@ -2679,6 +2743,7 @@ pub(crate) mod tests {
     fn a_new_filter_starts_the_table_at_the_top() {
         let mut m = ready();
         m.tab = Tab::Check;
+        m.check_lossless = true;
         m.checked = Some(500);
         m.findings = (0..100)
             .map(|i| CheckRow { verdict: "LOSSY".into(), file: format!("file {i:03}"), why: "x".into() })
@@ -2701,6 +2766,7 @@ pub(crate) mod tests {
         use moods::Task::*;
         let mut m = Model::new();
         m.tab = Tab::Moods;
+        m.moods_ready = true;
         assert!(!live(&m, Id::Mood(Explore)));
         assert!(!live(&m, Id::Mood(Send)));
         set_path(&mut m, Id::PickLibrary, "/music".into());
@@ -2725,7 +2791,8 @@ pub(crate) mod tests {
         assert!(drawn(&m).contains(&Id::Mood(SetUp)));
         assert!(layout(&m, W, H).iter().any(|w| w.text.contains("35 MB download, once")));
         assert!(!live(&m, Id::Mood(Analyse)) && !live(&m, Id::Mood(Rebuild)));
-        assert!(live(&m, Id::Mood(Explore)) && live(&m, Id::Mood(Send)));
+        // Nothing has been analysed yet, so there is nothing to explore or send.
+        assert!(!live(&m, Id::Mood(Explore)) && !live(&m, Id::Mood(Send)));
         assert_eq!(click(&mut m, Id::Mood(SetUp)), Some(Job::Mood(SetUp)));
         started(&mut m, Job::Mood(SetUp));
         assert!(finished(&mut m, Job::Mood(SetUp), Err("Cancelled".into())).is_some());
@@ -2895,6 +2962,7 @@ pub(crate) mod tests {
     fn the_check_filter_narrows_the_table() {
         let mut m = ready();
         m.tab = Tab::Check;
+        m.check_lossless = true;
         let row = |v: &str, f: &str, why: &str| CheckRow { verdict: v.into(), file: f.into(), why: why.into() };
         m.findings = vec![
             row("LOSSY", "Burial/Untrue/02 Archangel.flac", "stops at 16.0 kHz"),
@@ -3059,8 +3127,14 @@ pub(crate) mod tests {
             health: vec!["Cinder from installer 0.3.20-rc1 (stable)".into(), "Last start: Cinder started".into()],
             report: "Player health (Flint)\n".into(),
             backups: (0..20).map(|i| format!("2026-10-{:02} 1830{i:02}", i + 1)).collect(),
+            with_queue: Vec::new(),
         };
         m.log = (0..60).map(|i| format!("line {i}")).collect();
+        m.notes = Some(
+            (0..30)
+                .map(|i| flint_core::lint::Note { kind: i % 8, place: format!("a/{i}"), what: "no cover".into() })
+                .collect(),
+        );
         m
     }
 
@@ -3133,8 +3207,8 @@ pub(crate) mod tests {
         assert_eq!(click(&mut m, Id::ReadPlayer), Some(Job::ReadPlayer));
     }
 
-    /// The rail and a place's tabs switch pages; a count arriving moves nothing; only Home ever
-    /// carries the accent, because nothing else writes music.
+    /// The rail and a place's tabs switch pages; a count arriving moves nothing; the accent is only
+    /// on Home, which writes music, and on Moods' next step.
     #[test]
     fn the_rail_and_the_tabs_switch_pages_and_only_home_is_accented() {
         let mut m = ready();
@@ -3157,7 +3231,8 @@ pub(crate) mod tests {
                     .into_iter()
                     .filter(|w| matches!(w.kind, Kind::Button { primary: true, .. }))
                     .count();
-                assert_eq!(accented, usize::from(tab == Tab::Sync), "{tab:?} has {accented} accented controls");
+                let wanted = usize::from(matches!(tab, Tab::Sync | Tab::Moods));
+                assert_eq!(accented, wanted, "{tab:?} has {accented} accented controls");
             }
         }
         assert_eq!(seen, Tab::ALL, "every page is in one place");

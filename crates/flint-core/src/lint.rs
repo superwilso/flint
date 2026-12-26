@@ -39,9 +39,42 @@ pub enum Finding {
     MissingFile { playlist: String, line: String },
 }
 
+/// The kinds of finding, worst first: the order the tables list them in.
+pub const KINDS: [&str; 8] =
+    ["Over 24-bit", "Missing file", "Split album", "No tags", "No numbers", "Duplicate", "No cover", "No lyrics"];
+
+/// A finding in three parts, as the tables show it: what kind (into [`KINDS`]), where, and what is
+/// wrong there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Note {
+    pub kind: usize,
+    pub place: String,
+    pub what: String,
+}
+
+/// The findings as rows, by kind and then by place.
+pub fn notes(findings: &[Finding]) -> Vec<Note> {
+    let mut out: Vec<Note> = findings.iter().map(Finding::note).collect();
+    out.sort_by_cached_key(|n| (n.kind, n.place.to_lowercase(), n.what.clone()));
+    out
+}
+
+/// The rows as `flint lint --table` prints them: `kind<TAB>where<TAB>what`, one a line.
+pub fn table(findings: &[Finding]) -> String {
+    // A name with a tab or a line break in it must not make a column or a row of its own.
+    let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");
+    notes(findings).iter().map(|n| format!("{}\t{}\t{}\n", KINDS[n.kind], clean(&n.place), clean(&n.what))).collect()
+}
+
 impl Finding {
-    pub fn line(&self) -> String {
-        match self {
+    pub fn note(&self) -> Note {
+        let (kind, place, what) = match self {
+            Finding::TooWide { file, bits } => (
+                0,
+                file,
+                format!("{bits}-bit, which the player cannot play; Flint copies it as 24-bit when FFmpeg is installed"),
+            ),
+            Finding::MissingFile { playlist, line } => (1, playlist, format!("names a file that is not there: {line}")),
             Finding::Splits { folder, albums } => {
                 let names: Vec<String> = albums
                     .iter()
@@ -49,21 +82,31 @@ impl Finding {
                         format!("\"{album}\" by {}", if artist.is_empty() { "no one" } else { artist })
                     })
                     .collect();
-                format!("{folder}: shows as {} albums: {}", albums.len(), names.join(", "))
+                (2, folder, format!("shows as {} albums: {}", albums.len(), names.join(", ")))
             }
+            Finding::NoTags { file } => (3, file, "no artist or title".to_string()),
             Finding::NoTrackNumber { folder, files } => {
-                format!("{folder}: {files} track{} with no number, so out of order", crate::plural(*files))
+                (4, folder, format!("{files} track{} with no number, so out of order", crate::plural(*files)))
             }
-            Finding::NoTags { file } => format!("{file}: no artist or title"),
-            Finding::TooWide { file, bits } => {
-                format!("{file}: {bits}-bit, which the player cannot play; Flint copies it as 24-bit when FFmpeg is installed")
+            Finding::Duplicate { files } => {
+                (5, &files[0], format!("the same song {} times, also: {}", files.len(), files[1..].join(", ")))
             }
-            Finding::NoCover { folder } => format!("{folder}: no cover"),
+            Finding::NoCover { folder } => (6, folder, "no cover".to_string()),
             Finding::NoLyrics { folder, files, of } => {
-                format!("{folder}: no lyrics for {files} of {of} track{}", crate::plural(*of))
+                (7, folder, format!("no lyrics for {files} of {of} track{}", crate::plural(*of)))
             }
+        };
+        Note { kind, place: place.clone(), what }
+    }
+
+    /// One line, as `flint lint` prints it.
+    pub fn line(&self) -> String {
+        match self {
             Finding::Duplicate { files } => format!("the same song {} times: {}", files.len(), files.join(", ")),
-            Finding::MissingFile { playlist, line } => format!("{playlist}: names a file that is not there: {line}"),
+            _ => {
+                let n = self.note();
+                format!("{}: {}", n.place, n.what)
+            }
         }
     }
 }
@@ -346,5 +389,57 @@ mod tests {
             ]
         );
         assert_eq!(got[2].line(), "Now 99: shows as 2 albums: \"Now 99\" by Blur, \"Now 99\" by Pulp");
+    }
+
+    /// The lines `flint lint` prints are what they were, and the rows are the same findings, worst
+    /// first and by place.
+    #[test]
+    fn findings_are_lines_and_sorted_rows() {
+        let s = String::from;
+        let all = [
+            Finding::NoLyrics { folder: s("b"), files: 1, of: 2 },
+            Finding::NoCover { folder: s("z") },
+            Finding::NoCover { folder: s("B") },
+            Finding::Duplicate { files: vec![s("a/1.flac"), s("b/1.flac")] },
+            Finding::NoTrackNumber { folder: s("a"), files: 2 },
+            Finding::NoTags { file: s("a/x.mp3") },
+            Finding::Splits { folder: s("c"), albums: vec![(s("A"), s("")), (s("B"), s("Y"))] },
+            Finding::MissingFile { playlist: s("p.m3u"), line: s("gone.flac") },
+            Finding::TooWide { file: s("w.flac"), bits: 32 },
+        ];
+        assert_eq!(
+            all.each_ref().map(Finding::line),
+            [
+                "b: no lyrics for 1 of 2 tracks",
+                "z: no cover",
+                "B: no cover",
+                "the same song 2 times: a/1.flac, b/1.flac",
+                "a: 2 tracks with no number, so out of order",
+                "a/x.mp3: no artist or title",
+                "c: shows as 2 albums: \"A\" by no one, \"B\" by Y",
+                "p.m3u: names a file that is not there: gone.flac",
+                "w.flac: 32-bit, which the player cannot play; Flint copies it as 24-bit when FFmpeg is installed",
+            ]
+        );
+        assert_eq!(
+            table(&[Finding::NoCover { folder: s("a\tb\nc") }, Finding::TooWide { file: s("w"), bits: 32 }]),
+            format!("Over 24-bit\tw\t{}\nNo cover\ta b c\tno cover\n", all[8].note().what)
+        );
+        let rows = notes(&all);
+        let order: Vec<(&str, &str)> = rows.iter().map(|n| (KINDS[n.kind], n.place.as_str())).collect();
+        assert_eq!(
+            order,
+            [
+                ("Over 24-bit", "w.flac"),
+                ("Missing file", "p.m3u"),
+                ("Split album", "c"),
+                ("No tags", "a/x.mp3"),
+                ("No numbers", "a"),
+                ("Duplicate", "a/1.flac"),
+                ("No cover", "B"),
+                ("No cover", "z"),
+                ("No lyrics", "b"),
+            ]
+        );
     }
 }

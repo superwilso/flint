@@ -78,9 +78,27 @@ pub fn quiet(command: &mut Command) -> &mut Command {
 
 /// FFmpeg alone, for work that does not need Sony's engine (the lossless check).
 pub fn locate_ffmpeg() -> Result<PathBuf, String> {
-    from_env("FLINT_FFMPEG").or_else(|| on_path("ffmpeg")).ok_or_else(|| {
-        "FFmpeg was not found. Install it (for example `winget install Gyan.FFmpeg`) or set FLINT_FFMPEG.".to_string()
-    })
+    first_ffmpeg(from_env("FLINT_FFMPEG"), on_path("ffmpeg"), env::var_os("LOCALAPPDATA"))
+        .ok_or_else(|| format!("FFmpeg was not found. Install it (for example `{WINGET_FFMPEG}`) or set FLINT_FFMPEG."))
+}
+
+/// The one named, else the one on PATH, else the one winget linked since Flint started.
+fn first_ffmpeg(
+    named: Option<PathBuf>,
+    on_path: Option<PathBuf>,
+    local: Option<std::ffi::OsString>,
+) -> Option<PathBuf> {
+    named.or(on_path).or_else(|| winget_link(local))
+}
+
+/// What installs FFmpeg on Windows, typed into a terminal.
+pub const WINGET_FFMPEG: &str = "winget install Gyan.FFmpeg";
+
+/// Where winget puts FFmpeg's link. An install changes PATH only for programs started afterwards,
+/// so looking here finds it without a restart of Flint.
+fn winget_link(local: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let link = PathBuf::from(local?).join("Microsoft").join("WinGet").join("Links").join(exe("ffmpeg"));
+    Some(link).filter(|p| p.is_file())
 }
 
 /// The helper carried inside Flint's own exe, written to Flint's data folder when it is missing or
@@ -174,5 +192,23 @@ impl Engine {
             .collect();
         crate::smfmf::parse(&smfmf).map_err(|e| format!("the engine's result is malformed: {e}"))?;
         Ok(Analysis { smfmf, info })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ffmpeg_installed_by_winget_is_found_where_it_links_it() {
+        let local = env::temp_dir().join(format!("flint-winget-{}", std::process::id()));
+        let links = local.join("Microsoft").join("WinGet").join("Links");
+        std::fs::create_dir_all(&links).unwrap();
+        let find = |named: Option<&str>| first_ffmpeg(named.map(PathBuf::from), None, Some(local.clone().into()));
+        assert_eq!(find(None), None);
+        std::fs::write(links.join(exe("ffmpeg")), b"").unwrap();
+        assert_eq!(find(None), Some(links.join(exe("ffmpeg"))));
+        assert_eq!(find(Some("mine")), Some("mine".into()), "one named by hand wins");
+        std::fs::remove_dir_all(&local).unwrap();
     }
 }

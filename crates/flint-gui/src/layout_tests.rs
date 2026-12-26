@@ -32,6 +32,7 @@ fn models() -> Vec<(&'static str, Model)> {
     wide.player.albums[0].folder = long.clone();
     wide.player.playlists[0].name = long.clone();
     wide.findings[0].file = long.clone();
+    wide.notes.as_mut().unwrap()[0] = flint_core::lint::Note { kind: 1, place: long.clone(), what: long.clone() };
     wide.lastfm = Lastfm { has_key: true, user: Some(long.clone()), editing: false };
     wide.status = long.clone();
     wide.log = vec![long];
@@ -40,6 +41,29 @@ fn models() -> Vec<(&'static str, Model)> {
     signed_in.likes_plan = Some(LikesPlan { device_add: 1, ..Default::default() });
     let mut needy = full();
     (needy.needs_setup, needy.no_ffmpeg, needy.no_engine) = (true, true, true);
+    let mut lossless = full();
+    lossless.check_lossless = true;
+    // Ten thousand of one kind, with a filter typed.
+    let mut many = full();
+    let note = flint_core::lint::Note { kind: 7, place: "a".into(), what: "no lyrics".into() };
+    many.notes = Some(vec![note; 10_000]);
+    (many.check_kind, many.check_filter) = (Some(7), "lyr".into());
+    // FFmpeg missing after a check, and Moods at each of its later steps.
+    let mut no_lossless = needy.clone();
+    (no_lossless.checked, no_lossless.check_lossless, no_lossless.moods_ready) = (None, true, true);
+    let mut analysed = full();
+    analysed.moods_ready = true;
+    analysed.volumes = [None, None];
+    // The two pages at their tallest while their own job runs, which takes room at the foot.
+    let mut working = needy.clone();
+    for job in [Job::Check, Job::Mood(moods::Task::Explore)] {
+        started(&mut working, job);
+    }
+    working.notes = full().notes;
+    working.check_log = vec!["FAILED a.flac".into(); 9];
+    working.mood_log = working.check_log.clone();
+    let mut failed_reads = working.clone();
+    failed_reads.check_lossless = true;
     let mut picked = full();
     picked.restore_pick = Some(0);
     picked.restore_armed = true;
@@ -52,6 +76,12 @@ fn models() -> Vec<(&'static str, Model)> {
         ("signed in", signed_in),
         ("needy", needy),
         ("picked", picked),
+        ("lossless", lossless),
+        ("many", many),
+        ("no lossless", no_lossless),
+        ("analysed", analysed),
+        ("working", working),
+        ("failed reads", failed_reads),
     ]
 }
 

@@ -8,6 +8,11 @@
 //! newest one. [`restore`] puts one back, and takes a copy of the player as it is first, so a
 //! restore can itself be undone.
 //!
+//! One file is different. A Cinder that saves its queue, the place in the song and the Shelf in
+//! [`STATE`] rewrites it all the time, and a copy for every change would push every other copy out.
+//! So when it is the only thing that differs from the newest copy, it is refreshed inside that copy.
+//! Never inside a copy that undoes a restore.
+//!
 //! What counts: every `cinder_*.conf` and `cinder_*.tsv` at the top of the drive, the radio
 //! stations, the songs kept together, `.scrobbler.log`, and the `cinder_playlists`,
 //! `cinder_palettes`, `cinder_themes` and `Art` folders. Logs, probe output and marker files are
@@ -22,6 +27,10 @@ use std::path::{Path, PathBuf};
 pub const FOLDER: &str = "backups";
 /// How many copies are kept; the oldest go first.
 pub const KEEP: usize = 20;
+/// Where a later Cinder keeps the queue, the place in the song and the Shelf.
+pub const STATE: &str = "cinder_state.conf";
+/// In a copy that undoes a restore: nothing is ever written into it again.
+const UNDO: &str = ".undo";
 const DIRS: [&str; 4] = ["cinder_playlists", "cinder_palettes", "cinder_themes", "Art"];
 /// Files wanted by name: no pattern takes every `.txt`, because an account's sign-in is one.
 /// `glue5.conf` is Cinder v0.5's songs kept together.
@@ -90,12 +99,39 @@ fn same(drive: &Path, dir: &Path, files: &[String]) -> bool {
         })
 }
 
+/// Is [`STATE`], changed or new, the one difference between `files` on `drive` and the copy at `dir`?
+fn only_the_state_differs(drive: &Path, dir: &Path, files: &[String]) -> bool {
+    let others = |f: &[String]| f.iter().filter(|r| *r != STATE).cloned().collect::<Vec<_>>();
+    let rest = others(files);
+    rest.len() < files.len()
+        && others(&files_on(dir)) == rest
+        && rest.iter().all(|rel| fs::read(path_of(drive, rel)).ok() == fs::read(path_of(dir, rel)).ok())
+}
+
+/// Does the copy called `name` hold the queue, the place in the song and the Shelf?
+pub fn holds_state(data: &Path, name: &str) -> bool {
+    data.join(FOLDER).join(name).join(STATE).is_file()
+}
+
+/// Copy `from` over `to` through a temporary name: a full drive or a pulled cable leaves `to` whole.
+fn replace(from: &Path, to: &Path) -> io::Result<()> {
+    let leaf = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let tmp = to.with_file_name(format!(".{leaf}.flint-partial"));
+    let put = fs::copy(from, &tmp).and_then(|_| fs::rename(&tmp, to));
+    if put.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    put.map(drop)
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Taken {
     /// Nothing of the player's own on the drive.
     Nothing,
     /// The newest copy already holds this.
     Unchanged(String),
+    /// Only [`STATE`] differed: it was refreshed inside the newest copy.
+    Refreshed(String),
     New {
         name: String,
         files: usize,
@@ -118,8 +154,15 @@ fn take_sparing(drive: &Path, data: &Path, stamp: &str, spare: Option<&str>) -> 
     }
     let root = data.join(FOLDER);
     if let Some(newest) = list(data).pop() {
-        if same(drive, &root.join(&newest), &files) {
+        let dir = root.join(&newest);
+        if same(drive, &dir, &files) {
             return Ok(Taken::Unchanged(newest));
+        }
+        // A restore (`spare`) always gets a whole copy of its own, so it never writes into the copy
+        // it is putting back.
+        if spare.is_none() && !dir.join(UNDO).exists() && only_the_state_differs(drive, &dir, &files) {
+            replace(&path_of(drive, STATE), &path_of(&dir, STATE))?;
+            return Ok(Taken::Refreshed(newest));
         }
     }
     let tmp = root.join(format!(".{stamp}"));
@@ -154,18 +197,14 @@ pub fn restore(data: &Path, name: &str, drive: &Path, stamp: &str) -> io::Result
         return Err(io::Error::new(io::ErrorKind::NotFound, format!("no backup called {name}")));
     }
     let before = take_sparing(drive, data, stamp, Some(name))?;
+    if let Taken::New { name, .. } | Taken::Unchanged(name) = &before {
+        fs::write(data.join(FOLDER).join(name).join(UNDO), [])?;
+    }
     let files = files_on(&from);
     for rel in &files {
         let to = path_of(drive, rel);
         fs::create_dir_all(to.parent().unwrap_or(drive))?;
-        // Through a temporary name: a full drive or a pulled cable leaves the player's file whole.
-        let leaf = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let tmp = to.with_file_name(format!(".{leaf}.flint-partial"));
-        let put = fs::copy(path_of(&from, rel), &tmp).and_then(|_| fs::rename(&tmp, &to));
-        if let Err(e) = put {
-            let _ = fs::remove_file(&tmp);
-            return Err(e);
-        }
+        replace(&path_of(&from, rel), &to)?;
     }
     Ok((before, files.len()))
 }
@@ -348,5 +387,110 @@ mod tests {
         restore(&data.0, "2026-10-23 100000", &player.0, "2026-10-23 110000").unwrap();
         assert_eq!(fs::read_to_string(&witness).unwrap(), "on the player now");
         assert_eq!(fs::read_to_string(player.0.join("cinder_liked.conf")).unwrap(), "from the backup");
+    }
+
+    fn read(root: &Path, rel: &str) -> String {
+        fs::read_to_string(path_of(root, rel)).unwrap()
+    }
+
+    /// A player with a like and, when `state` is given, a queue; and somewhere to copy them.
+    fn with_state(tag: &str, state: Option<&str>) -> (Dir, Dir) {
+        let player = Dir::new(&format!("{tag}-player"));
+        put(&player.0, "cinder_liked.conf", "1");
+        if let Some(s) = state {
+            put(&player.0, STATE, s);
+        }
+        (player, Dir::new(&format!("{tag}-data")))
+    }
+
+    #[test]
+    fn a_new_place_in_the_queue_refreshes_the_newest_copy() {
+        let (player, data) = with_state("moved", Some("at 0:10"));
+        take(&player.0, &data.0, "2026-12-25 100000").unwrap();
+        put(&player.0, STATE, "at 0:20");
+        assert_eq!(
+            take(&player.0, &data.0, "2026-12-25 100001").unwrap(),
+            Taken::Refreshed("2026-12-25 100000".into())
+        );
+        assert_eq!(list(&data.0), ["2026-12-25 100000"], "no new copy, so none is rotated out");
+        let copy = data.0.join(FOLDER).join("2026-12-25 100000");
+        assert_eq!(read(&copy, STATE), "at 0:20");
+        assert_eq!(files_on(&copy), ["cinder_liked.conf", STATE], "no part file is left");
+        assert!(holds_state(&data.0, "2026-12-25 100000"));
+        assert_eq!(take(&player.0, &data.0, "x").unwrap(), Taken::Unchanged("2026-12-25 100000".into()));
+    }
+
+    /// Written through a temporary name: the copy's file is replaced, not written into.
+    #[test]
+    fn the_state_is_replaced_in_the_copy_and_never_written_into_it() {
+        let (player, data) = with_state("state-atomic", Some("old"));
+        take(&player.0, &data.0, "2026-12-25 100000").unwrap();
+        let witness = data.0.join("witness");
+        fs::hard_link(data.0.join(FOLDER).join("2026-12-25 100000").join(STATE), &witness).unwrap();
+        put(&player.0, STATE, "new");
+        take(&player.0, &data.0, "2026-12-25 100001").unwrap();
+        assert_eq!(fs::read_to_string(&witness).unwrap(), "old");
+    }
+
+    #[test]
+    fn a_copy_from_before_there_was_a_state_gains_it() {
+        let (player, data) = with_state("gains", None);
+        take(&player.0, &data.0, "2026-12-25 100000").unwrap();
+        assert!(!holds_state(&data.0, "2026-12-25 100000"));
+        put(&player.0, STATE, "queue");
+        assert_eq!(
+            take(&player.0, &data.0, "2026-12-25 100001").unwrap(),
+            Taken::Refreshed("2026-12-25 100000".into())
+        );
+        assert_eq!(list(&data.0), ["2026-12-25 100000"]);
+        assert!(holds_state(&data.0, "2026-12-25 100000"));
+    }
+
+    #[test]
+    fn anything_else_changing_with_the_state_makes_a_new_copy() {
+        let (player, data) = with_state("both", Some("old"));
+        take(&player.0, &data.0, "2026-12-25 100000").unwrap();
+        put(&player.0, STATE, "new");
+        put(&player.0, "cinder_liked.conf", "2");
+        assert!(matches!(take(&player.0, &data.0, "2026-12-25 100001").unwrap(), Taken::New { .. }));
+        // A file added or taken away is a difference too, the state's own removal included.
+        put(&player.0, "cinder_stats.tsv", "s");
+        put(&player.0, STATE, "newer");
+        assert!(matches!(take(&player.0, &data.0, "2026-12-25 100002").unwrap(), Taken::New { .. }));
+        fs::remove_file(player.0.join(STATE)).unwrap();
+        assert!(matches!(take(&player.0, &data.0, "2026-12-25 100003").unwrap(), Taken::New { .. }));
+        assert_eq!(read(&data.0.join(FOLDER).join("2026-12-25 100002"), STATE), "newer", "the old one is kept");
+        assert_eq!(read(&data.0.join(FOLDER).join("2026-12-25 100000"), STATE), "old");
+    }
+
+    /// Restoring the newest copy when only the state has moved on: the copy taken first must not be
+    /// merged into the copy being put back, nor anything merged into that one afterwards.
+    #[test]
+    fn a_restore_never_merges_the_state_into_the_copy_it_puts_back_or_the_one_that_undoes_it() {
+        let (player, data) = with_state("restore-state", Some("at the start"));
+        take(&player.0, &data.0, "2026-12-25 100000").unwrap();
+        put(&player.0, STATE, "much later");
+        let (undo, _) = restore(&data.0, "2026-12-25 100000", &player.0, "2026-12-25 110000").unwrap();
+        assert!(matches!(undo, Taken::New { ref name, files: 2, .. } if name == "2026-12-25 110000"), "{undo:?}");
+        assert_eq!(read(&player.0, STATE), "at the start");
+        assert_eq!(read(&data.0.join(FOLDER).join("2026-12-25 100000"), STATE), "at the start");
+        // The next read sees the restored state: the undo copy keeps what it was taken with.
+        assert!(matches!(take(&player.0, &data.0, "2026-12-25 110001").unwrap(), Taken::New { .. }));
+        assert_eq!(read(&data.0.join(FOLDER).join("2026-12-25 110000"), STATE), "much later");
+    }
+
+    /// The same when the copy taken first is one already there, unchanged.
+    #[test]
+    fn an_unchanged_copy_that_undoes_a_restore_is_left_alone_too() {
+        let (player, data) = with_state("restore-same", Some("first"));
+        take(&player.0, &data.0, "2026-12-25 100000").unwrap();
+        put(&player.0, "cinder_liked.conf", "2");
+        take(&player.0, &data.0, "2026-12-25 100001").unwrap();
+        let (undo, _) = restore(&data.0, "2026-12-25 100000", &player.0, "2026-12-25 110000").unwrap();
+        assert_eq!(undo, Taken::Unchanged("2026-12-25 100001".into()));
+        put(&player.0, "cinder_liked.conf", "2");
+        put(&player.0, STATE, "after the restore");
+        assert!(matches!(take(&player.0, &data.0, "2026-12-25 110001").unwrap(), Taken::New { .. }));
+        assert_eq!(read(&data.0.join(FOLDER).join("2026-12-25 100001"), STATE), "first");
     }
 }

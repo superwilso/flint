@@ -4,8 +4,9 @@ Flint listens to your music on the computer and sorts it into six moods, with si
 each track. Cinder v0.5 reads the result over USB. Your music, its tags and SensMe data are not
 changed, the model never runs on the player, and a normal sync leaves Moods alone.
 
-You need [FFmpeg](https://ffmpeg.org/download.html) on the computer; Flint offers the link when it
-is missing. Use the **Moods** page in the window, or **Offline moods** under Check in the browser.
+Open **Library ▸ Moods**, in the window or in the browser. The one orange button is always the next
+step: choose your music folder, get [FFmpeg](https://ffmpeg.org/download.html) (on Windows also
+`winget install Gyan.FFmpeg`), set up, analyse, choose the player, send.
 
 ## Set up
 
@@ -16,7 +17,7 @@ downloaded unless you press it. From a terminal: `flint moods setup`.
 
 ## Analyse
 
-Choose your music folder on **Sync**, then press **Analyse new music**. Expect roughly 30 songs a
+Choose your music folder on the page (the same one as **Home**), then press **Analyse new music**. Expect roughly 30 songs a
 minute, so a large library takes hours. You can cancel and carry on later: finished songs are
 kept, and the last complete result stays in use until a new one is whole. **Rebuild** analyses
 everything again.
@@ -31,7 +32,7 @@ page to yourself: it holds the full paths of your files.
 
 ## Send
 
-Connect the player as USB storage and choose its internal drive (and card) on **Sync**. **Check
+Connect the player as USB storage and choose its internal drive (and card) on the page. **Check
 player** says how many songs match; **Send to player** sends. Eject safely, then use
 Places ▸ Moods on Cinder, or Similar songs in Song info. Send again after you add, replace or move
 music on the player.

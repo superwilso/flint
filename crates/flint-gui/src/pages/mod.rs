@@ -186,14 +186,16 @@ fn footer(m: &Model, inner: i32, h: i32, out: &mut Vec<Widget>) {
 /// with a scrollbar when there are more than fit. `cols` are `(title, width)`; the last column
 /// takes what is left. Returns how many rows were drawn.
 #[allow(clippy::too_many_arguments)]
-fn table(
+fn table<T>(
     out: &mut Vec<Widget>,
     x: i32,
     y: i32,
     width: i32,
     bottom: i32,
     cols: &[(&str, i32)],
-    rows: &[Vec<(String, Tone, bool)>],
+    rows: &[T],
+    // Asked only for the rows on show: a check can find ten thousand, and this runs on every paint.
+    cells: impl Fn(&T) -> Vec<(String, Tone, bool)>,
     first: usize,
 ) -> usize {
     const ROW_H: i32 = 30;
@@ -221,7 +223,7 @@ fn table(
     let first = first.min(rows.len().saturating_sub(visible));
     let mut ry = y + 32;
     let mut shown = 0;
-    for row in rows.iter().skip(first).take(visible) {
+    for row in rows.iter().skip(first).take(visible).map(cells) {
         out.push(w(Id::None, Rect::new(x, ry - 4, width - bar_w, 1), Kind::Rule, ""));
         let mut cx = x + 4;
         for (i, (text, tone, strong)) in row.iter().enumerate() {

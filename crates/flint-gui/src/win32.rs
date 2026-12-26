@@ -714,7 +714,9 @@ fn drain(state: &mut State) -> Vec<String> {
 fn look_for_sensme_tools(m: &mut Model) {
     m.no_engine = flint_core::engine::locate_engine_dll().is_none();
     m.no_ffmpeg = flint_core::engine::locate_ffmpeg().is_err();
-    m.needs_setup = flint_moods::setup::needed(&flint_core::cache::default_dir().join("moods"));
+    let moods = flint_core::cache::default_dir().join("moods");
+    m.needs_setup = flint_moods::setup::needed(&moods);
+    m.moods_ready = moods.join("library.mood").is_file();
 }
 
 /// Hand `url` to whatever the person uses for web pages.
@@ -842,6 +844,19 @@ unsafe fn press(hwnd: Hwnd, id: Id) {
                         "Copied the player's health and the end of its logs. Paste them into the issue."
                     } else {
                         "Could not put the report on the clipboard."
+                    });
+                }
+            });
+            InvalidateRect(hwnd, std::ptr::null(), 0);
+        }
+        Id::CopyWinget => {
+            let ok = set_clipboard(hwnd, flint_core::engine::WINGET_FFMPEG);
+            STATE.with(|st| {
+                if let Some(state) = st.borrow_mut().as_mut() {
+                    state.model.say(if ok {
+                        "Copied. Paste it into a terminal (Start, then type cmd), then come back here."
+                    } else {
+                        "Could not put the line on the clipboard."
                     });
                 }
             });
@@ -1165,12 +1180,14 @@ unsafe extern "system" fn wnd_proc(hwnd: Hwnd, msg: u32, w: Wparam, l: Lparam) -
                 None => DefWindowProcW(hwnd, msg, w, l),
             }
         }
-        // Back in front: the background sync may have copied since.
+        // Back in front: the background sync may have copied since, and FFmpeg may have been
+        // installed from a terminal.
         WM_ACTIVATE => {
             if w & 0xffff != 0 {
                 STATE.with(|st| {
                     if let Some(state) = st.borrow_mut().as_mut() {
                         state.look_at_auto();
+                        look_for_sensme_tools(&mut state.model);
                     }
                 });
                 InvalidateRect(hwnd, std::ptr::null(), 0);

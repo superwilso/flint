@@ -11,7 +11,7 @@
 <text x="22" y="210" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#9d978f" text-anchor="start" dominant-baseline="central">Player</text>
 <text x="22" y="256" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#9d978f" text-anchor="start" dominant-baseline="central">Look</text>
 <text x="22" y="302" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#9d978f" text-anchor="start" dominant-baseline="central">Settings</text>
-<text x="22" y="677" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#9d978f" text-anchor="start" dominant-baseline="central">Version 0.2.4</text>
+<text x="22" y="677" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#9d978f" text-anchor="start" dominant-baseline="central">Version 0.3.0</text>
 <text x="208" y="35" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="26" font-weight="600" fill="#ece7df" text-anchor="start" dominant-baseline="central">114 GB to copy</text>
 <text x="208" y="65" font-family="Segoe UI,Selawik,Inter,DejaVu Sans,Helvetica,Arial,sans-serif" font-size="13" fill="#9d978f" text-anchor="start" dominant-baseline="central">250 albums. Nothing has been written yet: Copy does exactly what is listed below.</text>
 <rect x="208" y="86" width="224" height="42" rx="8" fill="#26221e"/>

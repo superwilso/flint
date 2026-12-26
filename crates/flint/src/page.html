@@ -61,6 +61,18 @@ input[type=text], input[type=password], input[type=number], select { font: inher
   border: 1px solid var(--border); background: var(--bg); color: var(--text); width: 100%; min-width: 0; }
 input[type=number] { width: 8em; }
 input[type=checkbox] { accent-color: var(--text); }
+/* Moods: the next step on a line of its own, the rest under it. */
+.row.steps::before { content: ""; flex-basis: 100%; order: 0; margin-top: -10px; }
+.row.steps .btn { order: 1; }
+.row.steps .btn.go { order: -1; font-size: 17px; }
+#moods-from { margin-bottom: 12px; }
+a.btn { display: inline-block; text-decoration: none; }
+#found-table { margin-top: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+th, td { text-align: left; vertical-align: top; padding: 5px 8px 5px 0; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+th { color: var(--dim); font-weight: 600; }
+th:first-child { width: 7.5em; }
+th:nth-child(2) { width: 38%; }
 .check { display: block; margin-top: 8px; padding-left: 26px; text-indent: -26px; }
 .check input { width: 18px; margin: 0 8px 0 0; vertical-align: -2px; }
 .folders .grid { grid-template-columns: max-content minmax(0, 1fr) max-content; }
@@ -98,7 +110,7 @@ input[type=checkbox] { accent-color: var(--text); }
       <section class="panel folders">
         <h2>From and to</h2>
         <p class="dim">Every page uses these, and they are remembered.</p>
-        <div class="grid">
+        <div id="sync-from"><div class="grid" id="fromto">
           <label for="library">Music folder</label>
           <input type="text" id="library" data-keep placeholder="/home/you/Music" spellcheck="false">
           <span></span>
@@ -109,7 +121,7 @@ input[type=checkbox] { accent-color: var(--text); }
           <label for="card">Its memory card</label>
           <input type="text" id="card" data-keep list="found" placeholder="Optional" spellcheck="false">
           <span></span>
-        </div>
+        </div></div>
         <datalist id="found"></datalist>
       </section>
       <section class="panel">
@@ -151,26 +163,39 @@ input[type=checkbox] { accent-color: var(--text); }
         <div class="row" data-cmd="check"><button class="btn" data-do="once">Check the library</button></div>
       </section>
       <section class="panel">
-        <h2>Tags</h2>
-        <p>Albums that would show split on the player, tracks with no number, and files with no artist or
-          title. Changes nothing.</p>
+        <h2>Tags and files</h2>
+        <p>What would look wrong or be missing on the player: split albums, tracks with no number or tags,
+          covers, lyrics, songs filed twice and playlists. Changes nothing.</p>
         <div class="row" data-cmd="lint"><button class="btn" data-do="once">Check tags, covers, lyrics and playlists</button></div>
+        <div id="found-table" hidden>
+          <div class="grid">
+            <label for="found-kind">Kind</label><select id="found-kind"></select>
+            <label for="found-text">Filter</label><input type="text" id="found-text" placeholder="Folder, file or reason" spellcheck="false">
+          </div>
+          <p class="dim" id="found-count" role="status"></p>
+          <table><thead><tr><th>What</th><th>Where</th><th>What is wrong</th></tr></thead><tbody id="found-rows"></tbody></table>
+        </div>
       </section>
     </div>
 
     <div data-panel="moods" hidden>
-      <section class="panel">
-        <h2>Offline moods</h2>
-        <p>Analyse your library on this computer. Explore opens six moods and similar songs. Send updates only the analysis on the player.</p>
+      <section class="panel folders">
+        <h2>Moods</h2>
+        <p>Six moods and similar songs for Cinder 0.5, worked out on this computer. Your music and its tags
+          are not changed.</p>
+        <div id="moods-from"></div>
+        <p id="moods-ffmpeg" hidden>FFmpeg, which reads your music files, was not found.
+          Install it, then come back.
+          <a class="btn" id="get-ffmpeg" href="https://ffmpeg.org/download.html" target="_blank" rel="noopener">Get FFmpeg</a></p>
         <p id="moods-needs" hidden>Press Set up first: 35 MB download, once. Analyse and Rebuild need it.</p>
-        <p>Analyse also uses FFmpeg: <a href="https://ffmpeg.org/download.html" target="_blank" rel="noopener">get FFmpeg</a>.</p>
-        <div class="row" data-cmd="local-moods">
+        <p id="moods-next" role="status"></p>
+        <div class="row steps" data-cmd="local-moods">
           <button class="btn" data-do="setup" hidden>Set up</button>
           <button class="btn" data-do="analyse">Analyse new music</button>
-          <button class="btn" data-do="rebuild">Rebuild</button>
-          <button class="btn" data-do="explore">Explore moods</button>
           <button class="btn" data-do="send">Check player</button>
           <button class="btn" data-do="apply">Send to player</button>
+          <button class="btn" data-do="rebuild">Rebuild</button>
+          <button class="btn" data-do="explore">Explore moods</button>
           <button class="btn" data-do="remove">Remove from player</button>
           <button class="btn" data-do="clear">Clear PC cache</button>
         </div>
@@ -388,6 +413,7 @@ const $ = id => document.getElementById(id);
 const v = id => $(id).value.trim();
 const list = s => s.split(/[\s,]+/).filter(Boolean);
 let busy = false, needsSetup = false, last = '', ran = '';   // ran: the arguments of the last run, to match an Apply to its Preview
+let ffmpeg = true, analysed = false, findingsSeen = 0, findings = [];
 
 class Ask extends Error { constructor(msg, id) { super(msg); this.id = id; } }
 const need = (id, what) => { const x = v(id); if (!x) throw new Ask(what, id); return x; };
@@ -467,7 +493,7 @@ const BUILD = {
   // cmd check
   check: () => ['check', lib(), ...($('check-all').checked ? ['--all'] : []), ...($('check-verbose').checked ? ['--verbose'] : [])],
   // cmd lint
-  lint: () => ['lint', lib(), ...(v('playlists') ? [v('playlists')] : [])],
+  lint: () => ['lint', lib(), ...(v('playlists') ? [v('playlists')] : []), '--table'],
   // cmd lyrics
   lyrics: () => ['lyrics', lib()],
   // cmd scrobble
@@ -528,11 +554,26 @@ $('stop').onclick = () => fetch('/cancel?t=' + T, { method: 'POST' });
 function previewed(cmd) {
   try { return !busy && last === 'ok' && ran === JSON.stringify(BUILD[cmd]()); } catch { return false; }
 }
+// Moods' next step, which is its one orange button; '' while something has to be typed or installed.
+const moodsNext = () => {
+  if (!analysed) return !v('library') || !ffmpeg ? '' : needsSetup ? 'setup' : 'analyse';
+  return !v('player') ? '' : previewed('local-moods') ? 'apply' : 'send';
+};
+const moodsSays = () => {
+  if (!analysed && !v('library')) return 'First: say where your music is, above.';
+  if (!analysed && !ffmpeg) return 'Next: get FFmpeg.';
+  if (!analysed) return needsSetup ? 'Next: set up, once.' : 'Next: analyse your music.';
+  if (!v('player')) return 'Next: say where the player is mounted, above (Find it looks).';
+  return 'Check the player, then send. If you added music since, analyse it first.';
+};
 function draw() {
+  const next = moodsNext();
   document.querySelectorAll('[data-do]').forEach(b => {
     const cmd = b.closest('[data-cmd]').dataset.cmd;
     const ok = b.dataset.do !== 'apply' || previewed(cmd);
-    b.disabled = busy || !ok || (needsSetup && ['analyse', 'rebuild'].includes(b.dataset.do));
+    b.disabled = busy || !ok || ((needsSetup || !ffmpeg) && ['analyse', 'rebuild'].includes(b.dataset.do))
+      || (cmd === 'local-moods' && !analysed && ['explore', 'send', 'apply'].includes(b.dataset.do));
+    if (cmd === 'local-moods') b.classList.toggle('go', b.dataset.do === next);
     if (b.dataset.do === 'setup') b.hidden = !needsSetup;
     // The accent is the next step of a copy: look, then copy.
     if (cmd === 'sync') b.classList.toggle('go', (b.dataset.do === 'apply') === previewed(cmd));
@@ -540,6 +581,9 @@ function draw() {
     if (why && b.dataset.do === 'apply') why.textContent = busy || ok ? '' : 'Show what would happen first.';
   });
   $('moods-needs').hidden = !needsSetup;
+  $('moods-ffmpeg').hidden = ffmpeg;
+  $('get-ffmpeg').classList.toggle('go', !ffmpeg && !analysed && !!v('library'));
+  $('moods-next').textContent = moodsSays();
   $('stop').hidden = !busy;
 }
 
@@ -569,8 +613,33 @@ const PLACES = {
   Settings: { folders: 'Folders and limits', lastfm: 'Last.fm account', about: 'About' },
 };
 const recent = {};
+// The findings of the last check, filtered. Only the first 500 are drawn: a browser slows down
+// redrawing thousands on every letter typed.
+function showFindings() {
+  const kind = $('found-kind').value, text = v('found-text').toLowerCase();
+  const rows = findings.filter(f => (!kind || f[0] === kind) && f.join(' ').toLowerCase().includes(text));
+  $('found-rows').replaceChildren(...rows.slice(0, 500).map(f => {
+    const tr = document.createElement('tr');
+    for (const x of f) tr.insertCell().textContent = x;
+    return tr;
+  }));
+  $('found-count').textContent = !findings.length ? 'Nothing to fix.'
+    : `${rows.length} of ${findings.length}` + (rows.length > 500 ? ', the first 500 shown. Filter to see the rest.' : '');
+}
+async function loadFindings() {
+  const body = await (await fetch('/findings?t=' + T)).text();
+  findings = body.split('\n').filter(Boolean).map(l => l.split('\t'));
+  const counts = new Map();
+  for (const f of findings) counts.set(f[0], (counts.get(f[0]) || 0) + 1);
+  $('found-kind').replaceChildren(new Option('All kinds', ''), ...[...counts].map(([k, n]) => new Option(`${k} (${n})`, k)));
+  showFindings();
+}
+$('found-kind').onchange = showFindings;
+$('found-text').oninput = showFindings;
 const button = (text, on) => Object.assign(document.createElement('button'), { textContent: text, onclick: on });
 function show(page) {
+  // Moods takes Home's folders and drives with it: the same boxes, not a second copy.
+  $(page === 'moods' ? 'moods-from' : 'sync-from').append($('fromto'));
   const place = Object.keys(PLACES).find(p => page in PLACES[p]);
   recent[place] = page;
   $('title').textContent = place;
@@ -605,6 +674,13 @@ async function poll() {
   try { s = await (await fetch('/state?t=' + T)).json(); }
   catch { $('status').textContent = 'Flint has closed. Start it again to carry on.'; $('status').className = ''; busy = true; draw(); return; }
   busy = s.busy; last = s.last; players = s.players; needsSetup = s.needsSetup;
+  ffmpeg = s.ffmpeg; analysed = s.analysed;
+  // A check that is done, and ran to its end, shows its table.
+  if (!busy && s.findings !== findingsSeen) {
+    findingsSeen = s.findings;
+    $('found-table').hidden = last !== 'ok';
+    if (last === 'ok') await loadFindings();
+  }
   if (!$('library').placeholder.startsWith(s.home) && s.home) $('library').placeholder = s.home + '/Music';
   // The log: a "\r" rewrites its line, as in a terminal.
   const lines = s.log.split('\n').map(l => l.split('\r').filter(Boolean).pop() || '');

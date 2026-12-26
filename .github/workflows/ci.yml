@@ -57,7 +57,7 @@ jobs:
       - name: Draw the window
         run: |
           cargo build -p flint
-          for state in fresh ready planned working done scanning player check filtered sensme moods moods-setup likes palettes themes settings signed-in; do
+          for state in fresh ready planned working done scanning player check findings filtered sensme moods moods-setup likes palettes themes settings signed-in; do
               ./target/debug/flint gui-preview "gui-$state.svg" --state "$state"
           done
           ls -l gui-*.svg

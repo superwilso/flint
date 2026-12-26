@@ -674,12 +674,16 @@ mod tests {
         // On the player ▸ Wi-Fi and radio, with a network typed in.
         let mut radio = m.clone();
         radio.wifi_name = "Home".into();
-        // Moods ▸ Set up, drawn only until the model is downloaded.
+        // Moods ▸ Set up, drawn only until the model is downloaded; and once there is an analysis.
+        let mut analysed = m.clone();
+        analysed.moods_ready = true;
         let mut unready = m.clone();
         unready.needs_setup = true;
         unready.auto = Some(crate::Auto { on: true, status: String::new() });
         let mut ids = ids;
-        for model in [&signed_in, &no_session, &typing, &editing, &shopping, &theming, &edited, &radio, &unready] {
+        let models =
+            [&signed_in, &no_session, &typing, &editing, &shopping, &theming, &edited, &radio, &unready, &analysed];
+        for model in models {
             for t in crate::Tab::ALL {
                 let mut on = model.clone();
                 on.tab = t;
@@ -689,12 +693,12 @@ mod tests {
         for job in Job::ALL {
             let id = ids.iter().copied().find(|id| crate::job_of(*id) == Some(job));
             let id = id.unwrap_or_else(|| panic!("{job:?} has no button"));
-            let mut m2 =
-                [&m, &signed_in, &no_session, &typing, &editing, &shopping, &theming, &edited, &radio, &unready]
-                    .into_iter()
-                    .find(|model| crate::live(model, id))
-                    .unwrap_or_else(|| panic!("{job:?}'s button is never live"))
-                    .clone();
+            let mut m2 = [&m]
+                .into_iter()
+                .chain(models)
+                .find(|model| crate::live(model, id))
+                .unwrap_or_else(|| panic!("{job:?}'s button is never live"))
+                .clone();
             // Put back asks first: the second click starts it.
             if job == Job::Restore || matches!(job,Job::Mood(t) if t.confirm()) {
                 assert_eq!(crate::click(&mut m2, id), None);

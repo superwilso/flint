@@ -56,8 +56,8 @@ fits, and the button that copies it.
 | Place | Pages | What they do |
 |---|---|---|
 | **Home** | | **Show what would happen** plans the copy (what's added, removed, tagged, and whether it fits); **Copy to the player** then does exactly that. Says what else is waiting: plays to send, playlists changed on the player. |
-| **Library** | Check | Finds FLACs that aren't really lossless, and tags that would look wrong on the player. Press a verdict card (or Fine, for the clean files) or type to filter. |
-| | Moods | Moods and similar songs for Cinder v0.5: analyse on the PC, then send to the player. |
+| **Library** | Check | Finds FLACs that aren't really lossless (**Lossless**), and what would look wrong or be missing on the player: tags, covers, lyrics, duplicates, playlists (**Tags and files**). Press a card or type to filter. Without FFmpeg only the second is checked. |
+| | Moods | Moods and similar songs for Cinder v0.5. The page asks for what is missing (music folder, FFmpeg, the model, the player), one step at a time. |
 | | Lyrics and SensMe | **Fetch lyrics** gets synced lyrics from LRCLIB. SensMe analyses the library, or imports Music Center's results (**Music Center folder…** when Flint can't find it). |
 | **Player** | Music | What's on each drive and whether Flint put it there, with the ratings and play counts the player keeps. |
 | | Plays and likes | Sends scrobbles to Last.fm and syncs liked songs (optionally as a Liked Songs playlist too). **Fill in play counts** gives tracks the player never counted their plays from the scrobble log. |
@@ -93,7 +93,7 @@ by Flint itself:
 ```
 flint gui-preview window.svg --state planned     # fresh, ready, working, done, scanning
 flint gui-preview window-dark.svg --state planned --dark
-flint gui-preview check.svg --state check        # filtered, player, backup, radio, sensme, moods, moods-setup, likes, palettes,
+flint gui-preview check.svg --state check        # findings, filtered, player, backup, radio, sensme, moods, moods-setup, likes, palettes,
                                                  # palette-new, palette-shop, themes, setup, about, settings, signed-in
 ```
 
@@ -236,7 +236,9 @@ of the player's logs on the clipboard, for an issue.
 **A copy on the PC.** Each time the window reads the player, it copies what the player keeps for
 itself (those three, the likes, the settings, the palettes and themes, the radio stations, the songs
 kept together and `.scrobbler.log`) into `backups` in Flint's data folder, unless nothing has changed
-since the last copy. The newest 20 are kept. Accounts and Wi-Fi networks are left out: their files
+since the last copy. The newest 20 are kept. A Cinder that saves its queue, your place in the song
+and the Shelf (`cinder_state.conf`) gets those copied too. They change all the time, so when nothing
+else has changed the newest copy is updated instead of a new one being made. Accounts and Wi-Fi networks are left out: their files
 hold sign-ins and passwords. After a
 reset or a format, `flint restore E:\` lists them and `flint restore E:\ "<name>" --apply` puts one
 back; it copies the player as it is first, so the restore can be undone. `flint backup E:\` takes a
@@ -318,7 +320,8 @@ compilation with no album artist, or files that disagree), tracks with no number
 artist or title. Fix them in your tagger before the copy.
 
 `flint lint "D:\\Music" "D:\\Playlists"` also lists folders with no cover, the same song filed
-twice, playlist lines that name no file, and tracks with no lyrics. It changes nothing.
+twice, playlist lines that name no file, and tracks with no lyrics. It changes nothing. `--table`
+prints one finding a line (what, where, what is wrong, tab-separated), worst first.
 
 ## Layout
 

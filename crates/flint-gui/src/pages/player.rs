@@ -94,7 +94,7 @@ pub(super) fn music(m: &Model, inner: i32, mut y: i32, bottom: i32, out: &mut Ve
             row
         })
         .collect();
-    table(out, PAD, y, inner, bottom, &cols, &rows, m.scrolled(Area::Table));
+    table(out, PAD, y, inner, bottom, &cols, &rows, Clone::clone, m.scrolled(Area::Table));
 }
 
 // ── Playlists and backup ───────────────────────────────────────────────────────────────────────
@@ -165,17 +165,21 @@ pub(super) fn backup(m: &Model, inner: i32, mut y: i32, out: &mut Vec<Widget>) {
             let count = format!("{} of {}, newest first", last - shown + 1, last + 1);
             beside(out, x + 6, y, PAD + inner, &count);
             y += 40;
+            // Said only of the copy on show, and only when the file is in it.
+            let holds = if m.player.with_queue.contains(&m.player.backups[shown]) {
+                "playlists, likes, settings, queue and Shelf"
+            } else {
+                "playlists, likes and settings"
+            };
             let (label, note) = match m.restore_pick.and_then(|i| m.player.backups.get(i)) {
-                None => (
-                    "Put back",
-                    "Choose a copy to put back its playlists, likes and settings. Accounts and Wi-Fi are not in it."
-                        .to_string(),
-                ),
+                None => {
+                    ("Put back", format!("Choose a copy to put back its {holds}. Accounts and Wi-Fi are not in it."))
+                }
                 Some(name) if m.restore_armed => {
-                    ("Press again to put it back", format!("Replaces the player's own files with the copy of {name}."))
+                    ("Press again to put it back", format!("Replaces the player's {holds} with the copy of {name}."))
                 }
                 Some(name) => {
-                    ("Put back", format!("Puts back the copy of {name}; the player as it is now is copied first."))
+                    ("Put back", format!("Puts back the {holds} of {name}; the player is copied first, as it is."))
                 }
             };
             y = action(out, m, y, inner, Id::Restore, label, &note) + 8;
@@ -456,6 +460,7 @@ pub(super) fn likes(m: &Model, inner: i32, mut y: i32, bottom: i32, out: &mut Ve
         table_bottom,
         &[("When", 150), ("Track", track_w), ("Artist", artist_w), ("", 0)],
         &rows,
+        Clone::clone,
         m.scrolled(Area::Table),
     );
 }

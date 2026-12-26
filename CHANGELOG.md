@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0 — 2026-12-26
+
 ### The window
 
 - **A new layout.** Five places down the left side (Home, Library, Player, Look, Settings) replace
@@ -12,6 +14,19 @@
 - **Themes have their own page** (Look ▸ Themes) instead of a button inside Palettes, and Wi-Fi and
   radio a tab of its own under Player.
 - **The keyboard works everywhere**: Tab and Shift+Tab move, Enter or Space presses.
+- **Backups and the queue.** A later Cinder saves its queue, your place in the song and the Shelf
+  on the player; they are backed up with the rest. When nothing else has changed, the newest copy
+  is updated instead of a new one being made, so older copies are not pushed out.
+- **The check's tag and file findings have a table** (Library ▸ Check ▸ **Tags and files**): what,
+  where and what is wrong, filtered by kind or by text. They were lines in a log. The lossless
+  verdicts are one press away. The browser page shows the same table, and `flint lint --table`
+  prints it, tab-separated.
+- **The check works without FFmpeg**: it shows what it found in the tags and files, and the lossless
+  side offers FFmpeg instead of the whole check stopping with an error.
+- **Moods says what to do, on its own page.** Choose the music folder and the player there; one
+  button is always the next step (set up, analyse, send).
+- **FFmpeg installed with winget** is found without opening Flint again, and the Moods and Check
+  pages show the line to type, with a **Copy** button.
 - **Folders, drives, limits and the Wi-Fi drive address** are set in one place, under Settings.
 - **A check's findings keep their own log**, on the Check page.
 - **The window fits the screen**: it opens no larger than the desktop's work area, and can be as

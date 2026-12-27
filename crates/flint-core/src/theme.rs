@@ -24,7 +24,7 @@ pub const SHARED_RAW: &str = "https://raw.githubusercontent.com/superwilso/cinde
 pub const BUILTIN: [&str; 7] = ["cinder", "big-art", "ledger", "paper-soft", "nocturne", "terminal", "clock"];
 pub const CONF: &str = "theme.conf";
 pub const MAX_CONF: usize = 16 * 1024;
-pub const MAX_TOTAL: usize = 2 * 1024 * 1024;
+pub const MAX_TOTAL: usize = 4 * 1024 * 1024;
 const EXTENSIONS: [&str; 4] = ["conf", "png", "ttf", "otf"];
 
 /// One theme in the shared list.
@@ -340,7 +340,7 @@ mod tests {
         let root = tmp("large");
         let files = names(&["theme.conf", "bg.png"]);
         let big = |f: &str| Ok(vec![b'a'; if f == "bg.png" { MAX_TOTAL } else { 10 }]);
-        assert!(install(&root, "moss", &files, &mut |f| big(f)).unwrap_err().contains("larger than 2 MB"));
+        assert!(install(&root, "moss", &files, &mut |f| big(f)).unwrap_err().contains("larger than 4 MB"));
         let conf = names(&["theme.conf"]);
         assert!(install(&root, "moss", &conf, &mut |_| Ok(vec![b'a'; MAX_CONF + 1])).is_err());
         assert!(install(&root, "moss", &conf, &mut |_| Ok(vec![0xff, 0xfe])).is_err());

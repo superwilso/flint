@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Likes by an artist whose name starts with `#`** (#1 Dads, for example) sync like any other. They
+  were read as comments and left out.
+- **A tab or a line break inside a tag** no longer makes a row Cinder cannot read.
+- **Themes up to 4 MB** can be installed, as the player allows. The limit was 2 MB.
+
 ## 0.3.0 — 2026-12-26
 
 ### The window

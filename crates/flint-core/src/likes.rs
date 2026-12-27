@@ -613,10 +613,11 @@ pub fn read_loved(volume: &Volume) -> std::io::Result<Option<Vec<Track>>> {
         let mut out = Vec::new();
         for line in body.lines() {
             let line = line.trim_start_matches('\u{feff}');
-            if line.starts_with('#') || line.trim().is_empty() {
+            // An artist's name may start with `#`: a line with a tab is a song, unless it is the header.
+            let Some((artist, title)) = line.split_once('\t') else { continue };
+            if artist == "# artist" {
                 continue;
             }
-            let Some((artist, title)) = line.split_once('\t') else { continue };
             let track = Track::new(artist, title.split('\t').next().unwrap_or(title));
             if !track.artist.is_empty() && !track.title.is_empty() {
                 out.push(track);
@@ -633,7 +634,13 @@ pub fn read_loved(volume: &Volume) -> std::io::Result<Option<Vec<Track>>> {
 pub fn write_import(volume: &Volume, tracks: &[Track]) -> std::io::Result<()> {
     let mut body = String::from(IMPORT_HEADER);
     for track in tracks {
-        body.push_str(&format!("{}\t{}\n", track.artist, track.title));
+        // Cinder refuses a file with a damaged row, so a name cannot be one: a tab or a line break
+        // in a tag becomes a space, and a track without a name is left out.
+        let clean = |s: &str| s.replace(['\t', '\r', '\n'], " ").trim().to_string();
+        let (artist, title) = (clean(&track.artist), clean(&track.title));
+        if !artist.is_empty() && !title.is_empty() {
+            body.push_str(&format!("{artist}\t{title}\n"));
+        }
     }
     atomic_write(&volume.import_path(), &body)
 }
@@ -908,6 +915,20 @@ mod tests {
                 .into_iter()
                 .collect();
         assert_eq!(playlist_rows(&liked, &index), vec!["Bicep - Isles/01 Atlas.flac".to_string()]);
+    }
+
+    #[test]
+    fn an_artist_may_start_with_a_hash_and_no_name_breaks_a_row() {
+        let dir = std::env::temp_dir().join(format!("flint-likes-hash-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let volume = Volume::new(&dir, "internal");
+        std::fs::write(volume.loved_path(), "# artist\ttitle\n# a note\n#1 Dads\tSo Soldier\n").unwrap();
+        assert_eq!(read_loved(&volume).unwrap().unwrap(), vec![Track::new("#1 Dads", "So Soldier")]);
+        let odd = [Track::new("#1 Dads", "So\tSoldier\r\nLive"), Track::new("", "Nobody's")];
+        write_import(&volume, &odd).unwrap();
+        let body = std::fs::read_to_string(volume.import_path()).unwrap();
+        assert_eq!(body.strip_prefix(IMPORT_HEADER), Some("#1 Dads\tSo Soldier  Live\n"));
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

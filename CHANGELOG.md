@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A backup is whole or it is not made.** A file or folder on the player that could not be read was
+  left out without a word, and the short copy could push an older, complete one out. It is now
+  reported and no copy is made. A restore checks every file of the copy before it writes any.
 - **Likes by an artist whose name starts with `#`** (#1 Dads, for example) sync like any other. They
   were read as comments and left out.
 - **A tab or a line break inside a tag** no longer makes a row Cinder cannot read.

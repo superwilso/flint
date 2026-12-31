@@ -1680,7 +1680,11 @@ fn backup_cmd(args: &[String], restoring: bool) -> Result<(), String> {
         return Ok(());
     };
     if !o.apply {
-        let files = backup::files_on(&data.join(backup::FOLDER).join(name));
+        let copy = data.join(backup::FOLDER).join(name);
+        if !copy.is_dir() {
+            return Err(format!("no backup called {name}"));
+        }
+        let files = backup::files_on(&copy).map_err(|e| e.to_string())?;
         if files.is_empty() {
             return Err(format!("no backup called {name}"));
         }
